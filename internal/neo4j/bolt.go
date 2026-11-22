@@ -453,9 +453,27 @@ func (w *boltWriter) moduleChanged(id, localHash string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// Changed when the hash differs or the module is new, or when either side
-	// has no hash (can't prove unchanged → upsert).
-	return localHash == "" || dbHash == "" || localHash != dbHash, nil
+	return hashChanged(localHash, dbHash), nil
+}
+
+// hashChanged reports whether a module must be upserted: its content_hash
+// differs from the database's, the module is new, or either side has no hash
+// (we cannot prove it unchanged).
+func hashChanged(local, db string) bool {
+	return local == "" || db == "" || local != db
+}
+
+// changedAgainst applies hashChanged to every module of byModule. dbHash is the
+// stored hash of a module, "" when the module is absent. It is pure, so the
+// lazy-push selection can be tested without a database.
+func changedAgainst(byModule map[string][]NodeRow, dbHash func(string) string) map[string]bool {
+	changed := map[string]bool{}
+	for m, nodes := range byModule {
+		if hashChanged(moduleHash(nodes), dbHash(m)) {
+			changed[m] = true
+		}
+	}
+	return changed
 }
 
 // ─── upserts ──────────────────────────────────────────────────────────────────
