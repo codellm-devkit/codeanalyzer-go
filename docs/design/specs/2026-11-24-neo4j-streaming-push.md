@@ -117,6 +117,17 @@ At the end of each phase it flushes every buffer.
 | 4 | Pass 2, for each module: push every edge. Then push `GO_CALLS`, the stand-in `GO_HAS_BODY_NODE` edges, `GO_PARAM_IN` and `GO_PARAM_OUT`. | Every node is in the DB before the first edge, so no edge `MATCH` fails. |
 | 5 | `pruneVanishedModules` (full + eager only), with the module ids from the symbol table keys. | Same as today. |
 
+Step 2 stages each node row with the module that owns it (`NodeRow.Module`), not with the module that is projected.
+These are different for a cross-file method: it nests under its receiver's type, but its declaring file owns it and its id has that file's prefix.
+If the writer staged the method with the receiver's module, two things would go wrong:
+
+- An `--eager` push would write the method, and then the purge of the declaring module would delete it (#46).
+- A lazy push would check the hash of the wrong module, so an edit to the declaring file would not upsert the method.
+
+So pass 1 holds the rows of a module that has no stage yet, and adds them to that module's stage.
+It sends the rows of a module that already has a stage to `owned`.
+`owned` uses that module's change decision, and the purge of that module is already done.
+
 A lazy push still upserts every edge, as it does today.
 The push message reports the number of node rows and edge rows sent.
 
