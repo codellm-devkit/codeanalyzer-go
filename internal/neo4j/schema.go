@@ -232,7 +232,7 @@ var Nodes = []NodeSpec{
 	// :GoCanNode marker and falls under the prefix scope on wipe.
 	{
 		Label: LabelArtifact, MergeLabel: LabelArtifact, Key: "id", CanNode: true,
-		Props: []string{"path", "format"},
+		Props: []string{"kind", "path", "format", "roles", "size_bytes", "sha256", "source", "extraction"},
 	},
 	// Neutral layer. Keyed by its pkg: purl (not a can:// id), so NO marker label
 	// and outside prefix scoping — a sibling analyzer converges on the same node.
@@ -269,7 +269,7 @@ var Rels = []RelSpec{
 	// Repository layer.
 	{Type: RelHasArtifact, From: []string{LabelApplication}, To: []string{LabelArtifact}},
 	{Type: RelDeclaresDependency, From: []string{LabelArtifact}, To: []string{LabelPackage}, Props: []string{"spec", "direct", "prov"}, Discriminant: "kind"},
-	{Type: RelLocks, From: []string{LabelArtifact}, To: []string{LabelPackage}, Props: []string{"locked_version"}},
+	{Type: RelLocks, From: []string{LabelArtifact}, To: []string{LabelPackage}, Props: []string{"version"}},
 	{Type: RelDefinesConfig, From: []string{LabelArtifact}, To: []string{LabelConfigKey}},
 	{Type: RelProvides, From: []string{LabelPackage}, To: []string{LabelExternal}},
 	{Type: RelUnresolvedImport, From: []string{LabelApplication}, To: []string{LabelExternal}},
