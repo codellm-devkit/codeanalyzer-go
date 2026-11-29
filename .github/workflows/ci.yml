@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, "feat/**"]
   pull_request:
-    branches: [main]
+    # Stacked PRs target another PR's branch, so they need CI too.
+    branches: [main, "feat/**", "fix/**"]
 
 jobs:
   test:
