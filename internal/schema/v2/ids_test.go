@@ -123,3 +123,11 @@ func TestCallBodyKeys(t *testing.T) {
 		t.Fatal("nil input must yield no keys")
 	}
 }
+
+// TestPackageID (#72): the one place a package id is built. It is the
+// version-less purl the sibling analyzers use (pkg:pypi/…, pkg:npm/…).
+func TestPackageID(t *testing.T) {
+	if got, want := PackageID("golang", "github.com/gorilla/mux"), "pkg:golang/github.com/gorilla/mux"; got != want {
+		t.Errorf("PackageID = %q, want %q", got, want)
+	}
+}
