@@ -107,6 +107,23 @@ Each decision was made with the user, one question per decision, in the order be
   `version` (the sibling analyzers' name; it was `locked_version` before #72).
 - No `:ConfigKey` rows and no `DEFINES_CONFIG` rows in this change.
 
+### Removing artifacts and dependencies that are gone (#70) [user, 2026-11-29]
+- `:Artifact` is shared with the sibling analyzers. A Go push never deletes it wholesale: the
+  eager whole-app purge skips `:Artifact`.
+- **Only an `--eager` full push reconciles** (Python and TypeScript parity). Before the artifact
+  rows are upserted, it:
+  1. deletes the Go-owned edges on the app's artifacts (`<app>/artifact/` prefix):
+     `HAS_ARTIFACT` from `:GoApplication`, incoming `GO_` edges, and `DECLARES_DEPENDENCY` /
+     `LOCKS` to `pkg:golang/` packages. The push then writes them again from this run;
+  2. releases each artifact of the app that this run does not have: it removes `:GoCanNode`,
+     and deletes the node only when no analyzer still has a `HAS_ARTIFACT` edge to it.
+- A lazy push and a `-t` push reconcile nothing: a lazy push never deletes. Stale artifact
+  and dependency rows stay until the next `--eager` full push.
+- `:Package` nodes are never deleted (neutral, shared by every app that depends on them).
+- The `graph.cypher` snapshot still wipes the app's artifacts with the rest of its
+  subgraph and rebuilds them, as Python's snapshot does. Another analyzer's edges into a
+  shared artifact are restored on that analyzer's next push.
+
 ## Open items (flagged for review, not asked)
 
 These are defaults I chose while writing the spec. Confirm them during review:

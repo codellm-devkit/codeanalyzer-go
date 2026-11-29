@@ -136,6 +136,10 @@ type boltWriter struct {
 	level   int  // max_level of the begin row
 	forced  bool // forceFull || cfg.Eager: every module counts as changed
 	scoped  bool
+	// reconcile is set on an eager full push: shared then reconciles the
+	// artifacts under root (reconcileArtifacts).
+	reconcile bool
+	root      string
 	// changed records, per staged module, whether its L1–L3 rows are upserted,
 	// so owned applies the same decision to the rows that arrive later.
 	changed map[string]bool
@@ -174,13 +178,20 @@ func (w *boltWriter) begin(app NodeRow) error {
 		if err := w.eagerPurge(root); err != nil {
 			return err
 		}
+		w.root, w.reconcile = root, true
 	}
 	w.forced = forceFull || w.cfg.Eager
 	return nil
 }
 
-// shared upserts the module-less nodes (MERGE-only, every run).
+// shared upserts the module-less nodes (MERGE-only, every run). On an eager
+// full push it first reconciles the app's artifacts.
 func (w *boltWriter) shared(nodes []NodeRow) error {
+	if w.reconcile {
+		if err := w.reconcileArtifacts(nodes); err != nil {
+			return err
+		}
+	}
 	if err := w.bufferNodes(nodes); err != nil {
 		return err
 	}
@@ -427,9 +438,62 @@ func (w *boltWriter) purgeModule(moduleID string) error {
 // DB. Every destructive statement is scoped — never an unqualified DELETE.
 func eagerPurgeQuery(root string) (string, map[string]any) {
 	// Batched to avoid exhausting the transaction memory limit on large apps.
-	return "MATCH (n:GoCanNode) WHERE n.id STARTS WITH $p OR n.id = $root " +
+	// :Artifact is shared with the sibling analyzers, so it is reconciled
+	// (reconcileArtifacts), never deleted wholesale here.
+	return "MATCH (n:GoCanNode) WHERE (n.id STARTS WITH $p OR n.id = $root) AND NOT n:" + LabelArtifact + " " +
 			"CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF 5000 ROWS",
 		map[string]any{"p": descendantPrefix(root), "root": root}
+}
+
+// artifactPrefix is the id prefix of an application's artifacts:
+// <app>/artifact/ (spec v2-artifacts).
+func artifactPrefix(root string) string {
+	return descendantPrefix(root) + "artifact/"
+}
+
+// purgeArtifactEdgesQuery deletes the Go-owned edges on the app's artifacts:
+// HAS_ARTIFACT from :GoApplication, incoming GO_ edges, and DECLARES_DEPENDENCY
+// and LOCKS to pkg:golang/ packages. The push then writes them again from this
+// run. Edges that a sibling analyzer owns on the same artifact stay. It follows
+// PURGE_ARTIFACT_EDGES in codeanalyzer-python.
+func purgeArtifactEdgesQuery(root string) (string, map[string]any) {
+	return "MATCH (t:" + LabelArtifact + ") WHERE t.id STARTS WITH $pre " +
+			"CALL (t) { WITH [(t)<-[r]-(s) WHERE (type(r) = '" + RelHasArtifact + "' AND s:" + LabelApplication + ") " +
+			"OR type(r) STARTS WITH '" + RelPrefix + "' | r] " +
+			"+ [(t)-[d:" + RelDeclaresDependency + "|" + RelLocks + "]->(p:" + LabelPackage + ") WHERE p.id STARTS WITH 'pkg:golang/' | d] AS rs " +
+			"FOREACH (r IN rs | DELETE r) } IN TRANSACTIONS OF 1000 ROWS",
+		map[string]any{"pre": artifactPrefix(root)}
+}
+
+// releaseVanishedArtifactsQuery releases the Go claim on the app's artifacts
+// that this run does not have (keep is every artifact id of the run): it
+// removes :GoCanNode, and deletes the node when no analyzer still has a
+// HAS_ARTIFACT edge to it. The Go HAS_ARTIFACT edges are already gone
+// (purgeArtifactEdgesQuery). It follows RELEASE_VANISHED_ARTIFACTS in
+// codeanalyzer-python.
+func releaseVanishedArtifactsQuery(root string, keep []string) (string, map[string]any) {
+	return "MATCH (n:" + LabelArtifact + ":GoCanNode) WHERE n.id STARTS WITH $pre AND NOT n.id IN $keep " +
+			"CALL (n) { REMOVE n:GoCanNode WITH n WHERE NOT ()-[:" + RelHasArtifact + "]->(n) DETACH DELETE n } " +
+			"IN TRANSACTIONS OF 1000 ROWS",
+		map[string]any{"pre": artifactPrefix(root), "keep": keep}
+}
+
+// reconcileArtifacts runs on an eager full push, before the artifact rows are
+// upserted (Q4: a lazy push never deletes). nodes are the shared rows of the
+// run; their :Artifact ids are the ones to keep.
+func (w *boltWriter) reconcileArtifacts(nodes []NodeRow) error {
+	keep := []string{}
+	for _, n := range nodes {
+		if n.Labels[0] == LabelArtifact {
+			keep = append(keep, n.Value)
+		}
+	}
+	q, p := purgeArtifactEdgesQuery(w.root)
+	if err := w.autoCommit(q, p); err != nil {
+		return err
+	}
+	q, p = releaseVanishedArtifactsQuery(w.root, keep)
+	return w.autoCommit(q, p)
 }
 
 func purgeModuleQuery(moduleID string) (string, map[string]any) {
