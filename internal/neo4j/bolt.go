@@ -136,6 +136,9 @@ type boltWriter struct {
 	level   int  // max_level of the begin row
 	forced  bool // forceFull || cfg.Eager: every module counts as changed
 	scoped  bool
+	// changed records, per staged module, whether its L1–L3 rows are upserted,
+	// so owned applies the same decision to the rows that arrive later.
+	changed map[string]bool
 	nodeBuf map[string][]NodeRow
 	edgeBuf map[string][]EdgeRow
 	// hashes are the content_hash values of the modules whose nodes were
@@ -203,6 +206,10 @@ func (w *boltWriter) module(id string, nodes []NodeRow) error {
 			return err
 		}
 	}
+	if w.changed == nil {
+		w.changed = map[string]bool{}
+	}
+	w.changed[id] = changed
 	if changed {
 		if w.cfg.Eager && w.scoped {
 			// Flushed first so the DB order matches the statement order;
@@ -219,6 +226,19 @@ func (w *boltWriter) module(id string, nodes []NodeRow) error {
 		}
 	}
 	return w.bufferNodes(l4)
+}
+
+// owned buffers more rows of a module that module has already staged: its L1–L3
+// rows when that module changed, its L4 vertex rows always. The module's purge
+// ran in its stage, so it cannot delete them.
+func (w *boltWriter) owned(id string, nodes []NodeRow) error {
+	var rows []NodeRow
+	for _, n := range nodes {
+		if isL4Node(n) || w.changed[id] {
+			rows = append(rows, n)
+		}
+	}
+	return w.bufferNodes(rows)
 }
 
 // deferHashes returns core with each :GoModule row's content_hash replaced by

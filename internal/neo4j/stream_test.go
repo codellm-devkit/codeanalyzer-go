@@ -39,6 +39,12 @@ func (c *collectStager) module(id string, n []NodeRow) error {
 	return nil
 }
 
+func (c *collectStager) owned(id string, n []NodeRow) error {
+	c.stages = append(c.stages, "owned")
+	c.nodes = append(c.nodes, n...)
+	return nil
+}
+
 func (c *collectStager) late(n []NodeRow) error {
 	c.stages = append(c.stages, "late")
 	c.nodes = append(c.nodes, n...)

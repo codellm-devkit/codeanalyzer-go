@@ -261,6 +261,7 @@ func (c *cypherWriter) begin(NodeRow) error {
 
 func (c *cypherWriter) shared(nodes []NodeRow) error           { c.bufferNodes(nodes); return nil }
 func (c *cypherWriter) module(_ string, nodes []NodeRow) error { c.bufferNodes(nodes); return nil }
+func (c *cypherWriter) owned(_ string, nodes []NodeRow) error  { c.bufferNodes(nodes); return nil }
 
 // late buffers the last node rows and flushes every node group in key order.
 func (c *cypherWriter) late(nodes []NodeRow) error {
