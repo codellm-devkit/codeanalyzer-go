@@ -575,7 +575,7 @@ func (b *SymbolTableBuilder) buildCallable(
 	pos := b.position(decl.Pos())
 	end := b.position(decl.End())
 
-	sig := b.declSignature(pkg, decl)
+	sig := b.fileDeclSignature(pkg, astFile, decl)
 
 	var recvType, recvName string
 	if decl.Recv != nil && len(decl.Recv.List) > 0 {
@@ -621,6 +621,38 @@ func (b *SymbolTableBuilder) buildCallable(
 	}
 
 	return callable
+}
+
+// fileDeclSignature is decl's signature in the symbol table: declSignature, plus
+// ":N" for the Nth package-level function of that signature in file (N = 2, 3,
+// ...). Go permits any number of func init() and func _() per file, and each has
+// the signature "<pkgpath>.init" or "<pkgpath>._". Without the suffix they would
+// collapse into one map entry and their call-graph edges (keyed on Source =
+// Signature) would merge. The suffix is safe: a colon cannot appear in a Go
+// identifier, and no call site can name an init or a _, so no edge ever needs to
+// resolve to a suffixed signature.
+//
+// It is the one place the suffix is computed. The callable, its closures (named
+// under it) and its L3 unit (L3Units) all take it from here, so they agree.
+func (b *SymbolTableBuilder) fileDeclSignature(pkg *packages.Package, file *ast.File, decl *ast.FuncDecl) string {
+	sig := b.declSignature(pkg, decl)
+	// Any other repeated package-level name is a compile error.
+	if decl.Recv != nil || (decl.Name.Name != "init" && decl.Name.Name != "_") {
+		return sig
+	}
+	n := 1
+	for _, d := range file.Decls {
+		if d == decl {
+			break
+		}
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == decl.Name.Name {
+			n++
+		}
+	}
+	if n == 1 {
+		return sig
+	}
+	return fmt.Sprintf("%s:%d", sig, n)
 }
 
 // declSignature is a FuncDecl's callable signature: SignatureOf its object,
