@@ -69,7 +69,7 @@ func (b *SymbolTableBuilder) L3Units(symbolTable map[string]schema.GoFile) []dat
 				}
 				key := dataflow.L3Key{
 					Path:      utils.RelativePath(b.projectDir, tf.Name()),
-					Signature: b.declSignature(pkg, fd),
+					Signature: b.fileDeclSignature(pkg, file, fd),
 				}
 				c, ok := byKey[key]
 				if !ok || seen[key] || c.StartLine != b.position(fd.Pos()).Line {
