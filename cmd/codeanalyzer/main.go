@@ -47,6 +47,7 @@ func rootCmd() *cobra.Command {
 		targetFiles   []string
 		skipTests     bool
 		artifactText  bool
+		noArtText     bool
 		eager         bool
 		cacheDir      string
 		jobs          int
@@ -173,7 +174,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 				AnalyzerVersion: version,
 				TargetFiles:     targetFiles,
 				SkipTests:       skipTests,
-				ArtifactText:    artifactText,
+				ArtifactText:    artifactText && !noArtText,
 				Eager:           eager,
 				CacheDir:        cacheDir,
 				Jobs:            jobs,
@@ -241,8 +242,12 @@ via CLDK(language="go").analysis(project_path=...).`,
 	f.StringSliceVarP(&targetFiles, "target-files", "t", nil,
 		"Restrict analysis to specific files (incremental mode)")
 	f.BoolVar(&skipTests, "skip-tests", true, "Skip *_test.go files")
-	f.BoolVar(&artifactText, "artifact-text", false,
-		"Capture each text artifact's whole source in analysis.json (default: metadata only)")
+	// On by default, as in the Python and TypeScript analyzers; --no-artifact-text
+	// keeps the artifact inventory and drops the text.
+	f.BoolVar(&artifactText, "artifact-text", true,
+		"Capture each text artifact's whole source in the output")
+	f.BoolVar(&noArtText, "no-artifact-text", false,
+		"Keep the artifact inventory but drop the captured text")
 	f.BoolVar(&eager, "eager", false, "Force clean rebuild (ignore cache)")
 	f.StringVarP(&cacheDir, "cache-dir", "c", "", "Cache directory (default: ~/.cldk/go-cache)")
 	f.IntVarP(&jobs, "jobs", "j", 0, "Worker parallelism (default: CPU cores)")

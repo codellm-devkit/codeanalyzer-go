@@ -13,7 +13,7 @@ func artifactID(appID, relPath string) string {
 
 // emitRepository maps the repository facts onto the v2 layer. Artifacts are
 // keyed by path; dependencies keep the facts' order (sorted by module path) and
-// point at their go.mod artifact by id. A nil facts set emits nothing.
+// point at their go.mod artifact, and a locked one at its go.sum artifact, by id. A nil facts set emits nothing.
 func emitRepository(appID string, facts *schema.RepositoryFacts) (map[string]v2.Artifact, []v2.Dependency) {
 	if facts == nil {
 		return nil, nil
@@ -37,9 +37,12 @@ func emitRepository(appID string, facts *schema.RepositoryFacts) (map[string]v2.
 	}
 	var deps []v2.Dependency
 	for _, d := range facts.Dependencies {
-		declared := ""
+		declared, lockedIn := "", ""
 		if d.DeclaredIn != "" {
 			declared = artifactID(appID, d.DeclaredIn)
+		}
+		if d.LockedIn != "" {
+			lockedIn = artifactID(appID, d.LockedIn)
 		}
 		deps = append(deps, v2.Dependency{
 			Name:            d.Name,
@@ -48,6 +51,7 @@ func emitRepository(appID string, facts *schema.RepositoryFacts) (map[string]v2.
 			Kind:            d.Kind,
 			Direct:          d.Direct,
 			LockedVersion:   d.LockedVersion,
+			LockedIn:        lockedIn,
 			DeclaredIn:      declared,
 			ProvidesImports: d.ProvidesImports,
 			Prov:            d.Prov,

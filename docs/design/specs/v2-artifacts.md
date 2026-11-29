@@ -50,12 +50,13 @@ Each decision was made with the user, one question per decision, in the order be
   | `roles` | string[] | `dependency-manifest` for `go.mod`, `lockfile` for `go.sum`; others only when recognized |
   | `size_bytes` | int | always |
   | `sha256` | string | full file hash, always |
-  | `source` | string | whole file text **only** with `--artifact-text`; otherwise `""` |
+  | `source` | string | whole file text, unless `--no-artifact-text`; `""` for a binary file |
   | `extraction` | string | `none` \| `partial` \| `full`; `full` when `source` is set, else `none` |
 - **Binary files**: metadata only. `format:"binary"`, `size_bytes` and `sha256` set,
   `source:""` (user decision).
-- **`--artifact-text`** (default **off**): when on, `source` carries the whole file text
-  (user decision). Off keeps default output to metadata.
+- **`--artifact-text`** (default **on** [user, 2026-11-29]; it was off before): `source`
+  carries the whole file text. `--no-artifact-text` keeps the inventory and drops the text.
+  The flags and the default are the Python and TypeScript analyzers'.
 - **`config_keys`** is **deferred** (user decision): not emitted in this change. No
   `:ConfigKey` rows are written.
 
@@ -79,6 +80,7 @@ Each decision was made with the user, one question per decision, in the order be
   | `kind` | `"runtime"` for every entry (`go.mod` has no dev/optional split) |
   | `direct` | `false` when the line carries `// indirect`, else `true` |
   | `locked_version` | version pinned in `go.sum` for that module, when present |
+  | `locked_in` | the `go.sum` artifact id that gave `locked_version`, when present (#72) |
   | `declared_in` | the `go.mod` artifact id |
   | `provides_imports` | import paths in the project that resolve to this module (see below) |
   | `prov` | `["declared"]`, plus `"lockfile"` when `go.sum` supplies `locked_version` |
@@ -94,13 +96,34 @@ Each decision was made with the user, one question per decision, in the order be
   Not gated.
 
 ### Neo4j projection (the neutral layer, unchanged labels)
-- `:Artifact {id, path, format}` (keyed by `id`, `CanNode=true`), under `HAS_ARTIFACT`
-  from `:GoApplication`.
-- `:Package {id, ecosystem, name}` keyed by `id`.
+- `:Artifact {id, kind, path, format, roles, size_bytes, sha256, source, extraction}` (keyed
+  by `id`, `CanNode=true`), under `HAS_ARTIFACT` from `:GoApplication`. These are the JSON
+  artifact's fields; empty values are left out. Python writes the same set, TypeScript the
+  same set plus `kind` (#81; the original `{id, path, format}` left the text and hash out).
+- `:Package {id, ecosystem, name}` keyed by `id`. The id comes from `v2.PackageID`, the one
+  place a package id is built (#72).
 - `DECLARES_DEPENDENCY` `(:Artifact)→(:Package)`, `_k = kind` (`runtime`), carrying `spec`,
   `direct`, `prov` as properties.
-- `LOCKS` `(:Artifact)→(:Package)` from `go.sum`, carrying `locked_version`.
+- `LOCKS` `(:Artifact)→(:Package)` from the dependency's `locked_in` artifact, carrying
+  `version` (the sibling analyzers' name; it was `locked_version` before #72).
 - No `:ConfigKey` rows and no `DEFINES_CONFIG` rows in this change.
+
+### Removing artifacts and dependencies that are gone (#70) [user, 2026-11-29]
+- `:Artifact` is shared with the sibling analyzers. A Go push never deletes it wholesale: the
+  eager whole-app purge skips `:Artifact`.
+- **Only an `--eager` full push reconciles** (Python and TypeScript parity). Before the artifact
+  rows are upserted, it:
+  1. deletes the Go-owned edges on the app's artifacts (`<app>/artifact/` prefix):
+     `HAS_ARTIFACT` from `:GoApplication`, incoming `GO_` edges, and `DECLARES_DEPENDENCY` /
+     `LOCKS` to `pkg:golang/` packages. The push then writes them again from this run;
+  2. releases each artifact of the app that this run does not have: it removes `:GoCanNode`,
+     and deletes the node only when no analyzer still has a `HAS_ARTIFACT` edge to it.
+- A lazy push and a `-t` push reconcile nothing: a lazy push never deletes. Stale artifact
+  and dependency rows stay until the next `--eager` full push.
+- `:Package` nodes are never deleted (neutral, shared by every app that depends on them).
+- The `graph.cypher` snapshot still wipes the app's artifacts with the rest of its
+  subgraph and rebuilds them, as Python's snapshot does. Another analyzer's edges into a
+  shared artifact are restored on that analyzer's next push.
 
 ## Open items (flagged for review, not asked)
 

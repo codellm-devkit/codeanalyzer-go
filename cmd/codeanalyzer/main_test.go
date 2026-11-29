@@ -827,3 +827,52 @@ func TestNamespaceDefaultUsesNormalizedInput(t *testing.T) {
 		t.Fatal(a.Application.ID)
 	}
 }
+
+// ── --artifact-text ──────────────────────────────────────────────────────────
+
+// TestRootCmd_ArtifactTextOnByDefault: the text of a text artifact is captured
+// by default and --no-artifact-text turns it off, as in the Python and
+// TypeScript analyzers. --artifact-text is still accepted.
+func TestRootCmd_ArtifactTextOnByDefault(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"go.mod":      "module example.com/at\n\ngo 1.25.0\n",
+		"main.go":     "package main\n\nfunc main() {}\n",
+		"config.yaml": "port: 8080\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source := func(t *testing.T, flags ...string) string {
+		t.Helper()
+		out, _, err := runCmd(append([]string{"--input", dir, "--cache-dir", t.TempDir()}, flags...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", flags, err)
+		}
+		var doc struct {
+			Application struct {
+				Artifacts map[string]struct {
+					Source string `json:"source"`
+				} `json:"artifacts"`
+			} `json:"application"`
+		}
+		if err := json.Unmarshal([]byte(out), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc.Application.Artifacts["config.yaml"].Source
+	}
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{nil, "port: 8080\n"},
+		{[]string{"--artifact-text"}, "port: 8080\n"},
+		{[]string{"--no-artifact-text"}, ""},
+		{[]string{"--artifact-text=false"}, ""},
+	} {
+		if got := source(t, tc.flags...); got != tc.want {
+			t.Errorf("%v: config.yaml source = %q, want %q", tc.flags, got, tc.want)
+		}
+	}
+}

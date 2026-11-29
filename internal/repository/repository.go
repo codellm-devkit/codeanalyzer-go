@@ -290,6 +290,7 @@ func Facts(root string, app *schema.GoApplication, opts Options) (*schema.Reposi
 		}
 		if locked[r.Mod.Path][r.Mod.Version] {
 			dep.LockedVersion = r.Mod.Version
+			dep.LockedIn = "go.sum"
 			dep.Prov = append(dep.Prov, "lockfile")
 		}
 		deps = append(deps, dep)

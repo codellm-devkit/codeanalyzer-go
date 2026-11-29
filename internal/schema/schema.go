@@ -249,6 +249,7 @@ type GoDependency struct {
 	Kind            string
 	Direct          bool
 	LockedVersion   string   // go.sum version of Spec, when both its h1 and /go.mod lines exist
+	LockedIn        string   // path of the go.sum artifact that gave LockedVersion
 	DeclaredIn      string   // path of the go.mod artifact
 	ProvidesImports []string // project import paths that resolve to this module
 	Prov            []string // declared | lockfile
