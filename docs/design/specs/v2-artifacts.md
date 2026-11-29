@@ -79,6 +79,7 @@ Each decision was made with the user, one question per decision, in the order be
   | `kind` | `"runtime"` for every entry (`go.mod` has no dev/optional split) |
   | `direct` | `false` when the line carries `// indirect`, else `true` |
   | `locked_version` | version pinned in `go.sum` for that module, when present |
+  | `locked_in` | the `go.sum` artifact id that gave `locked_version`, when present (#72) |
   | `declared_in` | the `go.mod` artifact id |
   | `provides_imports` | import paths in the project that resolve to this module (see below) |
   | `prov` | `["declared"]`, plus `"lockfile"` when `go.sum` supplies `locked_version` |
@@ -94,12 +95,16 @@ Each decision was made with the user, one question per decision, in the order be
   Not gated.
 
 ### Neo4j projection (the neutral layer, unchanged labels)
-- `:Artifact {id, path, format}` (keyed by `id`, `CanNode=true`), under `HAS_ARTIFACT`
-  from `:GoApplication`.
-- `:Package {id, ecosystem, name}` keyed by `id`.
+- `:Artifact {id, kind, path, format, roles, size_bytes, sha256, source, extraction}` (keyed
+  by `id`, `CanNode=true`), under `HAS_ARTIFACT` from `:GoApplication`. These are the JSON
+  artifact's fields; empty values are left out. Python writes the same set, TypeScript the
+  same set plus `kind` (#81; the original `{id, path, format}` left the text and hash out).
+- `:Package {id, ecosystem, name}` keyed by `id`. The id comes from `v2.PackageID`, the one
+  place a package id is built (#72).
 - `DECLARES_DEPENDENCY` `(:Artifact)→(:Package)`, `_k = kind` (`runtime`), carrying `spec`,
   `direct`, `prov` as properties.
-- `LOCKS` `(:Artifact)→(:Package)` from `go.sum`, carrying `locked_version`.
+- `LOCKS` `(:Artifact)→(:Package)` from the dependency's `locked_in` artifact, carrying
+  `version` (the sibling analyzers' name; it was `locked_version` before #72).
 - No `:ConfigKey` rows and no `DEFINES_CONFIG` rows in this change.
 
 ## Open items (flagged for review, not asked)

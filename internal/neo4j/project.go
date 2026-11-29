@@ -106,29 +106,35 @@ func (p *projector) projectRepository() {
 	sort.Strings(paths)
 	for _, path := range paths {
 		art := arts[path]
+		// The JSON artifact's facts, as the Python and TypeScript projectors
+		// write them on the shared node (#81); kind as TypeScript does.
 		ref := p.b.Node(
 			[]string{LabelArtifact, MarkerLabel},
 			"id", art.ID,
-			Props{"path": art.Path, "format": art.Format},
+			Props{
+				"kind": art.Kind, "path": art.Path, "format": art.Format, "roles": art.Roles,
+				"size_bytes": art.SizeBytes, "sha256": emptyToNil(art.SHA256),
+				"source": emptyToNil(art.Source), "extraction": emptyToNil(art.Extraction),
+			},
 			"", // an artifact belongs to no single module
 		)
 		p.b.Edge(RelHasArtifact, p.appRef(), ref, nil, "")
 	}
 
-	goSum, hasGoSum := arts["go.sum"]
 	for _, dep := range p.analysis.Application.Dependencies {
 		pkgRef := p.b.Node(
 			[]string{LabelPackage},
-			"id", "pkg:"+dep.Ecosystem+"/"+dep.Name,
+			"id", v2.PackageID(dep.Ecosystem, dep.Name),
 			Props{"ecosystem": dep.Ecosystem, "name": dep.Name},
 			"",
 		)
 		declaredBy := NodeRef{Label: LabelArtifact, KeyProp: "id", Value: dep.DeclaredIn}
 		p.b.Edge(RelDeclaresDependency, declaredBy, pkgRef,
 			Props{"spec": dep.Spec, "direct": dep.Direct, "prov": dep.Prov}, dep.Kind)
-		if dep.LockedVersion != "" && hasGoSum {
-			p.b.Edge(RelLocks, NodeRef{Label: LabelArtifact, KeyProp: "id", Value: goSum.ID}, pkgRef,
-				Props{"locked_version": dep.LockedVersion}, "")
+		// The go.sum that locked it, by the id the JSON carries (#72).
+		if dep.LockedVersion != "" && dep.LockedIn != "" {
+			p.b.Edge(RelLocks, NodeRef{Label: LabelArtifact, KeyProp: "id", Value: dep.LockedIn}, pkgRef,
+				Props{"version": dep.LockedVersion}, "")
 		}
 	}
 }
