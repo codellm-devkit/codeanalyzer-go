@@ -238,6 +238,10 @@ shared neutral vocabulary verbatim; never rename a sibling's shared name). Spec:
 - Declare `:Artifact` / `:Package` / `:ConfigKey` and `HAS_ARTIFACT` /
   `DECLARES_DEPENDENCY` (`_k=kind`) / `LOCKS` / `DEFINES_CONFIG` **un-prefixed**, identical
   to the siblings, so a sibling analyzer over the same repo converges on the same node.
+  An `--eager` full Bolt push reconciles artifacts with the siblings' claim model (delete the
+  Go-owned edges, release vanished artifacts, delete a node only when no `HAS_ARTIFACT` is
+  left); the whole-app purge skips `:Artifact`; lazy and `-t` pushes reconcile nothing (#70)
+  [user, 2026-11-29].
   `:Artifact` carries the JSON artifact's fields (`kind`, `path`, `format`, `roles`,
   `size_bytes`, `sha256`, `source`, `extraction`) and `LOCKS` carries `version`, as Python and
   TypeScript write them (#81, #72) [user, 2026-11-29].
