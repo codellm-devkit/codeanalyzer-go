@@ -18,6 +18,7 @@ type stager interface {
 	begin(app NodeRow) error                 // step 0: identity, stale check, DDL, eager purge
 	shared(nodes []NodeRow) error            // step 1: repository nodes
 	module(id string, nodes []NodeRow) error // step 2: every node row of one module
+	owned(id string, nodes []NodeRow) error  // step 2: more rows of a module already staged
 	late(nodes []NodeRow) error              // step 3: ghosts, stand-ins, application row
 	edges(edges []EdgeRow) error             // step 4: called many times
 	end(moduleIDs []string) error            // step 5: flush, prune
@@ -51,25 +52,54 @@ func streamGraph(src Source, st stager) (nodes, edges int, err error) {
 		return
 	}
 	nodes += len(shared)
-	// Step 2, pass 1: module nodes. Ghost nodes (Module == "") move to the late builder.
+	// Step 2, pass 1: module nodes. Ghost nodes (Module == "") move to the late
+	// builder. A row goes to the stage of the module that owns it, which is not
+	// always the module being projected: a cross-file method nests under its
+	// receiver's type but is owned by its declaring file, whose id prefix it
+	// carries. Staged with the receiver's module, an eager push would write it and
+	// then delete it in the declaring module's purge (#46). Rows of a module not
+	// staged yet wait for its stage; rows of a module already staged go to owned.
 	declared := map[string]bool{}
 	late := mk(nodeOnly(), declared)
+	pending := map[string][]NodeRow{}
+	staged := map[string]bool{}
 	for _, m := range src.Modules() {
 		moduleDeclared(m, declared)
 		p := mk(nodeOnly(), declared)
 		p.projectModule(m)
-		var own []NodeRow
+		own := pending[m.ID]
+		delete(pending, m.ID)
+		other := map[string][]NodeRow{}
 		for _, n := range p.b.Finish().Nodes {
-			if n.Module == "" {
+			switch {
+			case n.Module == "":
 				late.b.Node(n.Labels, n.KeyProp, n.Value, n.Props, "")
-				continue
+			case n.Module == m.ID:
+				own = append(own, n)
+			case staged[n.Module]:
+				other[n.Module] = append(other[n.Module], n)
+			default:
+				pending[n.Module] = append(pending[n.Module], n)
 			}
-			own = append(own, n)
 		}
 		if err = st.module(m.ID, own); err != nil {
 			return
 		}
+		staged[m.ID] = true
 		nodes += len(own)
+		for _, id := range slices.Sorted(maps.Keys(other)) {
+			if err = st.owned(id, other[id]); err != nil {
+				return
+			}
+			nodes += len(other[id])
+		}
+	}
+	// An owner that is not a module of the stream has no stage of its own.
+	for _, id := range slices.Sorted(maps.Keys(pending)) {
+		if err = st.module(id, pending[id]); err != nil {
+			return
+		}
+		nodes += len(pending[id])
 	}
 	// Step 3: against the complete declared set, the body-callee ghosts, the
 	// call-graph ghosts, the stand-in vertices, and the application row, which
