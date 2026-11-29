@@ -50,12 +50,13 @@ Each decision was made with the user, one question per decision, in the order be
   | `roles` | string[] | `dependency-manifest` for `go.mod`, `lockfile` for `go.sum`; others only when recognized |
   | `size_bytes` | int | always |
   | `sha256` | string | full file hash, always |
-  | `source` | string | whole file text **only** with `--artifact-text`; otherwise `""` |
+  | `source` | string | whole file text, unless `--no-artifact-text`; `""` for a binary file |
   | `extraction` | string | `none` \| `partial` \| `full`; `full` when `source` is set, else `none` |
 - **Binary files**: metadata only. `format:"binary"`, `size_bytes` and `sha256` set,
   `source:""` (user decision).
-- **`--artifact-text`** (default **off**): when on, `source` carries the whole file text
-  (user decision). Off keeps default output to metadata.
+- **`--artifact-text`** (default **on** [user, 2026-11-29]; it was off before): `source`
+  carries the whole file text. `--no-artifact-text` keeps the inventory and drops the text.
+  The flags and the default are the Python and TypeScript analyzers'.
 - **`config_keys`** is **deferred** (user decision): not emitted in this change. No
   `:ConfigKey` rows are written.
 
