@@ -17,10 +17,10 @@ import (
 // real node id.
 //
 // Signatures are ALMOST globally unique (a method signature embeds its receiver
-// type), with one exception: package-level `func init()`. Go permits many init
-// functions per file, and they all share the signature "<pkgpath>.init". The
-// symbol table gives the second and later ones a ":N" suffix (see
-// uniqueFuncSignature), so each init has its own signature and therefore its
+// type), with one exception: package-level `func init()` and `func _()`. Go
+// permits many of them per file, and they share the signature "<pkgpath>.init"
+// or "<pkgpath>._". The symbol table gives the second and later ones a ":N"
+// suffix (see fileDeclSignature), so each one has its own signature and therefore its
 // own can:// id, call-graph endpoint and map key. A signature is then unique
 // per declaring file, and the flat map below is unambiguous except across files
 // that each declare an init.
