@@ -107,10 +107,16 @@ func (a *Analyzer) Analyze() (*schema.GoApplication, error) {
 	}
 	// The repository layer reads files outside the Go source, so it is computed
 	// on every run, after the (possibly cached) application is ready.
+	// --emit neo4j with no -o writes graph.cypher to the current directory (#77).
+	var graphFile string
+	if a.opts.Emit == options.EmitNeo4j && a.opts.OutputDir == "" {
+		graphFile = "graph.cypher" // neo4j.GraphFileName
+	}
 	facts, err := repository.Facts(a.opts.InputPath, app, repository.Options{
 		CaptureText: a.opts.ArtifactText,
 		OutputDir:   a.opts.OutputDir,
 		CacheDir:    a.cacheRoot,
+		GraphFile:   graphFile,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("repository layer: %w", err)
