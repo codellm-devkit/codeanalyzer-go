@@ -100,6 +100,14 @@ func ModuleID(appID, relPath string) string {
 	return appID + idSep + Language + idSep + normalizePath(relPath)
 }
 
+// PackageID builds the id of a :Package node: the version-less purl
+// pkg:<ecosystem>/<name> (spec v2-artifacts). The sibling analyzers use the same
+// form (pkg:pypi/<name>, pkg:npm/<name>), so every analyzer of one repository
+// converges on one package node. It is the one place a package id is built.
+func PackageID(ecosystem, name string) string {
+	return "pkg:" + ecosystem + "/" + name
+}
+
 // ExternalID builds the id of an out-of-project symbol:
 // <app-id>/@external/<import-path>/<Type>/<Member> (or .../<Name> for a
 // package-level function). sig is the callee signature without the import-path
