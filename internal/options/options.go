@@ -57,7 +57,8 @@ type AnalysisOptions struct {
 	TargetFiles []string
 	// SkipTests skips test files (files ending in _test.go).
 	SkipTests bool
-	// ArtifactText captures each text artifact's whole source (--artifact-text).
+	// ArtifactText captures each text artifact's whole source. The CLI sets it by
+	// default; --no-artifact-text clears it.
 	// Off by default: artifacts carry metadata only.
 	ArtifactText bool
 	// Eager forces a clean rebuild ignoring any cache.

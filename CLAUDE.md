@@ -168,8 +168,8 @@ Made with the user in the 2026-11-19 design loop, anchored on `codeanalyzer-pyth
 - **Scope:** all non-`.go` project files [user, 2026-11-19]. Binaries are metadata only (`source:""`) [user].
 - **Artifact id:** `can://<app>/artifact/<path>`, app-scoped (Python parity) [user]. The Go projector's `:Artifact` flips to `CanNode=true`.
 - **Package id:** version-less `pkg:golang/<module-path>` [user]; version lives on the dependency edge.
-- **Source text:** only with `--artifact-text`, default off [user]. `config_keys` deferred [user].
-- **Dependencies:** every `go.mod` require; `direct=false` on `// indirect`; `kind:"runtime"`; `go.sum` supplies `locked_version` only, `go.sum`-only entries excluded [user]. `locked_in` names the `go.sum` artifact that locked it; the projector reads it, and `v2.PackageID` is the one package-id builder (#72) [user, 2026-11-29].
+- **Source text:** `--artifact-text`, on by default; `--no-artifact-text` drops it (Python and TypeScript parity) [user]. `config_keys` deferred [user].
+- **Dependencies:** every `go.mod` require; `direct=false` on `// indirect`; `kind:"runtime"`; `go.sum` supplies `locked_version` only, `go.sum`-only entries excluded [user]. `locked_in` names the `go.sum` artifact that locked it; the projector reads it, and `v2.PackageID` is the one package-id builder.
 - **`provides_imports`:** longest-prefix match against `go.mod` module paths [user].
 - **Level:** L1, every level, not gated [user].
 
@@ -240,11 +240,10 @@ shared neutral vocabulary verbatim; never rename a sibling's shared name). Spec:
   to the siblings, so a sibling analyzer over the same repo converges on the same node.
   An `--eager` full Bolt push reconciles artifacts with the siblings' claim model (delete the
   Go-owned edges, release vanished artifacts, delete a node only when no `HAS_ARTIFACT` is
-  left); the whole-app purge skips `:Artifact`; lazy and `-t` pushes reconcile nothing (#70)
-  [user, 2026-11-29].
+  left); the whole-app purge skips `:Artifact`; lazy and `-t` pushes reconcile nothing.
   `:Artifact` carries the JSON artifact's fields (`kind`, `path`, `format`, `roles`,
   `size_bytes`, `sha256`, `source`, `extraction`) and `LOCKS` carries `version`, as Python and
-  TypeScript write them (#81, #72) [user, 2026-11-29].
+  TypeScript write them.
   The projector emits rows **only for facts the Go analyzer produces** (go.mod deps →
   `:Package` `pkg:golang/…`); absent facts emit **zero rows** (declared contract, empty
   projection). `GO_PROVIDES` / `GO_UNRESOLVED_IMPORT` stay `GO_`-prefixed (this analyzer's
