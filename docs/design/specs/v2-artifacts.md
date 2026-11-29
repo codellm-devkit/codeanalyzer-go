@@ -21,6 +21,10 @@ Anchor: `codeanalyzer-python` already emits this layer (`PyArtifact`, `PyDepende
 `codeanalyzer/schema/py_schema.py`), and `python-sdk/cldk/analysis/commons/artifacts.py`
 rebuilds it from Neo4j, with the neutral labels shared across analyzers.
 
+In Go: `schema.GoArtifact` and `schema.GoDependency` (`internal/schema/schema.go`, the
+analyzer model), emitted as `v2.Artifact` and `v2.Dependency` (`internal/schema/v2/schema.go`);
+there is no config-key type, because `config_keys` is deferred.
+
 ## Problem
 
 The v2 schema and projector declare the neutral repository-artifact layer, but the Go
