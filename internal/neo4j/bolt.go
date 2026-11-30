@@ -81,6 +81,12 @@ type BoltConfig struct {
 // limit on a large app. The driver also encodes each message in client memory.
 const boltBatchSize = 5000
 
+// boltBatchBytes limits the text in one node batch (#80). Artifact and module
+// rows carry whole files (source), so a count-only batch of large files could
+// exceed the server's transaction memory. A row larger than the limit is sent
+// alone.
+const boltBatchBytes = 16 << 20
+
 // WriteBolt pushes ready rows into the live DB per BoltConfig. appID scopes
 // every destructive statement; it must be the application root id. Tests and
 // small graphs use it.
@@ -144,7 +150,9 @@ type boltWriter struct {
 	// so owned applies the same decision to the rows that arrive later.
 	changed map[string]bool
 	nodeBuf map[string][]NodeRow
-	edgeBuf map[string][]EdgeRow
+	// nodeBytes is the text size of each node group's buffered rows.
+	nodeBytes map[string]int
+	edgeBuf   map[string][]EdgeRow
 	// hashes are the content_hash values of the modules whose nodes were
 	// upserted, stamped by late after the final node flush. Only the
 	// (id, hash) pairs are kept, never the :GoModule rows (they carry source).
@@ -584,18 +592,45 @@ func (w *boltWriter) bufferNodes(nodes []NodeRow) error {
 	if w.nodeBuf == nil {
 		w.nodeBuf = map[string][]NodeRow{}
 	}
+	if w.nodeBytes == nil {
+		w.nodeBytes = map[string]int{}
+	}
 	for _, n := range nodes {
 		gk := nodeGroupKey(n)
-		g := append(w.nodeBuf[gk], n)
+		g, size := w.nodeBuf[gk], rowTextBytes(n)
+		if len(g) > 0 && w.nodeBytes[gk]+size > boltBatchBytes {
+			if err := w.runNodes(g); err != nil {
+				return err
+			}
+			g, w.nodeBytes[gk] = g[:0], 0
+		}
+		g = append(g, n)
+		w.nodeBytes[gk] += size
 		if len(g) == boltBatchSize {
 			if err := w.runNodes(g); err != nil {
 				return err
 			}
-			g = g[:0]
+			g, w.nodeBytes[gk] = g[:0], 0
 		}
 		w.nodeBuf[gk] = g
 	}
 	return nil
+}
+
+// rowTextBytes is the size of a node row's string values, for boltBatchBytes.
+func rowTextBytes(n NodeRow) int {
+	size := len(n.Value)
+	for _, v := range n.Props {
+		switch x := v.(type) {
+		case string:
+			size += len(x)
+		case []string:
+			for _, s := range x {
+				size += len(s)
+			}
+		}
+	}
+	return size
 }
 
 // flushNodes runs every buffered node group in key order and clears the buffer.
@@ -608,6 +643,7 @@ func (w *boltWriter) flushNodes() error {
 		}
 	}
 	clear(w.nodeBuf)
+	clear(w.nodeBytes)
 	return nil
 }
 
