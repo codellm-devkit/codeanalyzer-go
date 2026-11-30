@@ -2,32 +2,32 @@
 
 > **Cross-repo spec.** Canonical home is `codellm-devkit/.github → docs/design/specs/`,
 > beside the coordinating parent issue. Staged locally on `feat/artifacts` until that repo
-> is available (same precedent as `v2-l1-emission.md`). This is the design transcript of the
+> is available (same precedent as `l1-emission.md`). This is the design transcript of the
 > datamodel loop, linked from the tracking record, not pasted into it.
 
 ## Contract-Impact Triage
 
-**Does this change schema v2 output?** Yes. It adds two application-scoped fields
+**Does this change the output?** Yes. It adds two application-scoped fields
 (`artifacts`, `dependencies`), new id shapes for artifact and package nodes, one new CLI flag
 (`--artifact-text`), and populates the already-declared Neo4j neutral layer (`:Artifact`,
 `:Package`, `HAS_ARTIFACT`, `DECLARES_DEPENDENCY`, `LOCKS`).
 
 | Change type | Analyzers | SDKs | Docs |
 | --- | --- | --- | --- |
-| Schema v2 evolution (additive) | **codeanalyzer-go** (emit + projector); codeanalyzer-python: none (parity adopted, no id change) | **python-sdk** (Go backend reconstruction of `:Artifact` / `:Package`) | `CLAUDE.md` § Schema decisions, this spec |
+| Schema evolution (additive) | **codeanalyzer-go** (emit + projector); codeanalyzer-python: none (parity adopted, no id change) | **python-sdk** (Go backend reconstruction of `:Artifact` / `:Package`) | `CLAUDE.md` § Schema decisions, this spec |
 
 Anchor: `codeanalyzer-python` already emits this layer (`PyArtifact`, `PyDependency`,
 `PyConfigKey`, `application.artifacts`, `application.dependencies`,
 `codeanalyzer/schema/py_schema.py`), and `python-sdk/cldk/analysis/commons/artifacts.py`
 rebuilds it from Neo4j, with the neutral labels shared across analyzers.
 
-In Go: `schema.GoArtifact` and `schema.GoDependency` (`internal/schema/schema.go`, the
-analyzer model), emitted as `v2.Artifact` and `v2.Dependency` (`internal/schema/v2/schema.go`);
+In Go: `model.GoArtifact` and `model.GoDependency` (`internal/model/model.go`, the
+analyzer model), emitted as `schema.Artifact` and `schema.Dependency` (`internal/schema/schema.go`);
 there is no config-key type, because `config_keys` is deferred.
 
 ## Problem
 
-The v2 schema and projector declare the neutral repository-artifact layer, but the Go
+The schema and projector declare the neutral repository-artifact layer, but the Go
 analyzer never populates it. `go.mod` is read only for `go mod download`. Against the Go
 analysis of `microservices-demo/src/frontend`, `MATCH (n:Artifact)` returns 0 rows.
 
@@ -115,7 +115,7 @@ Each decision was made with the user, one question per decision, in the order be
   by `id`, `CanNode=true`), under `HAS_ARTIFACT` from `:GoApplication`. These are the JSON
   artifact's fields; empty values are left out. Python writes the same set, TypeScript the
   same set plus `kind` (#81; the original `{id, path, format}` left the text and hash out).
-- `:Package {id, ecosystem, name}` keyed by `id`. The id comes from `v2.PackageID`, the one
+- `:Package {id, ecosystem, name}` keyed by `id`. The id comes from `schema.PackageID`, the one
   place a package id is built (#72).
 - `DECLARES_DEPENDENCY` `(:Artifact)→(:Package)`, `_k = kind` (`runtime`), carrying `spec`,
   `direct`, `prov` and, when a replace applies, `replaced_by` as properties.

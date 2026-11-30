@@ -17,7 +17,7 @@ roadmap — the foundation every later milestone depends on.
 
 **Describe the solution you'd like**
 
-A new `internal/neo4j/schema.go` (sibling to `internal/syntactic_analysis/v2emit/`, off the
+A new `internal/neo4j/schema.go` (sibling to `internal/syntactic_analysis/emit/`, off the
 JSON hot path) that is the declarative contract:
 
 - [ ] Node labels + merge keys + typed properties — `:GoApplication`, `:GoModule`, `:GoType`
@@ -58,4 +58,4 @@ Full catalog + rationale: `docs/design/Neo4j_projection/specs/neo4j-projection.m
 **Additional context**
 
 Parent: the Neo4j projection coordination issue under epic #94. Mirror the existing test idiom
-(`TestGateL1_*`, `TestDeterminism_*` in `v2emit`) for the Neo4j gates.
+(`TestGateL1_*`, `TestDeterminism_*` in `emit`) for the Neo4j gates.

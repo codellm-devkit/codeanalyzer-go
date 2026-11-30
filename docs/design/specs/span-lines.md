@@ -2,7 +2,7 @@
 
 ## Contract-Impact Triage
 
-**Does this change schema v2 output?** Yes, additively. Six Go model types gain two integer
+**Does this change the output?** Yes, additively. Six Go model types gain two integer
 fields. No existing field changes.
 
 | Change type | Analyzers | SDKs | Docs |
@@ -37,4 +37,4 @@ whole-file `span.start[0]` and `span.end[0]`. The module is therefore a seventh 
 ## Out of scope
 
 - `code_start_line` (decision 3).
-- Comments and variable declarations, which Python emits and v2 Go does not carry.
+- Comments and variable declarations, which Python emits and the Go schema does not carry.

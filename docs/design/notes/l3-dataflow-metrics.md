@@ -7,7 +7,7 @@ statement-granular body nodes and three edge lists:
 - `cdg`: Cooper-Harvey-Kennedy post-dominators plus Ferrante-Ottenstein-Warren.
 - `ddg`: syntactic may-reaching definitions over k-limited access paths, `prov:["ssa"]`.
 
-The semantics are in [`v2-l3-l4-dataflow.md`](../specs/v2-l3-l4-dataflow.md) §4.2–§4.5.
+The semantics are in [`l3-l4-dataflow.md`](../specs/l3-l4-dataflow.md) §4.2–§4.5.
 
 This note records how L3 behaves on the corpus of [`l3-eval-2026-10.md`](l3-eval-2026-10.md),
 which it accompanies. It covers volume, the shape of the graphs, cost, output size and internal
@@ -803,7 +803,7 @@ gets `formal_in` / `formal_out` vertices, and every resolved call site gets `act
 application carries `param_in` / `param_out`, every call site carries `summary` edges, VTA adds
 dispatch targets to `call_graph` (`prov:["vta"]`), library callees get stand-in formals in
 `external_symbols[].body`, and a type-based may-alias oracle adds `ddg` edges with
-`prov:["points-to"]`. The semantics are in [`v2-l3-l4-dataflow.md`](../specs/v2-l3-l4-dataflow.md)
+`prov:["points-to"]`. The semantics are in [`l3-l4-dataflow.md`](../specs/l3-l4-dataflow.md)
 §4.6–§4.16 and §6.
 
 - **When and where:** measured 2026-10-28 on the same host, an Apple M3 Max (16 cores, 64 GB,

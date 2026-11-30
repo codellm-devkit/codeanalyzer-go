@@ -1,20 +1,20 @@
-# Spec: schema v2 id format for Go callables and types (codeanalyzer-go)
+# Spec: id format for Go callables and types (codeanalyzer-go)
 
 > **Cross-repo spec.** The python-sdk Go backend keys types and fields by the last id segment,
 > so the canonical home is `codellm-devkit/.github → docs/design/specs/`, beside the
-> coordinating record. Staged locally on `feat/v2-go-ids` until that repo is available (same
-> precedent as `v2-l1-emission.md` and `v2-artifacts.md`). This is the design transcript of the
+> coordinating record. Staged locally on `feat/go-ids` until that repo is available (same
+> precedent as `l1-emission.md` and `artifacts.md`). This is the design transcript of the
 > datamodel loop, linked from the tracking issue, not pasted into it.
 
 ## Contract-Impact Triage
 
-**Does this change schema v2 output?** Yes. It changes the id shape of `type`, method, and
+**Does this change the output?** Yes. It changes the id shape of `type`, method, and
 function nodes, and of `external_symbols` keys. It does not change the module, field,
 artifact, or ordinal-id shapes, and it adds no field.
 
 | Change type | Analyzers | SDKs | Docs |
 | --- | --- | --- | --- |
-| Schema v2 id-format change | **codeanalyzer-go** (`internal/schema/v2/ids.go`, `v2emit`, Neo4j projector) | **python-sdk** Go backend (`cldk/analysis/go/neo4j/neo4j_backend.py` keys types and fields by last id segment; verify methods at the SDK rung) | `CLAUDE.md` § Schema decisions, `canonical-schema.md` references, this spec |
+| Schema id-format change | **codeanalyzer-go** (`internal/schema/ids.go`, `emit`, Neo4j projector) | **python-sdk** Go backend (`cldk/analysis/go/neo4j/neo4j_backend.py` keys types and fields by last id segment; verify methods at the SDK rung) | `CLAUDE.md` § Schema decisions, `canonical-schema.md` references, this spec |
 
 Convention anchor: `codeanalyzer-typescript/src/schema/ids.ts` (`idFromSig`: strip the module
 prefix from the dotted signature, split the tail on `.`) and `codeanalyzer-python/codeanalyzer/schema/ids.py`
@@ -149,7 +149,7 @@ frontend app are affected (those with `source_file` set).
    the declaring `:GoModule` to the method, so "which file declares this method" is one query. No
    new relationship kind.
 
-**Release.** Same PR and release as the id format (feat/v2-go-ids). Tracked in #46.
+**Release.** Same PR and release as the id format (feat/go-ids). Tracked in #46.
 
 ## Out of scope
 

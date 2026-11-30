@@ -2,7 +2,7 @@
 
 ## Contract-Impact Triage
 
-**Does this change schema v2 output?** Yes, additively. The v2 `application` node gains a
+**Does this change the output?** Yes, additively. The `application` node gains a
 `name` field. No existing field is renamed or removed.
 
 | Change type | Analyzers | SDKs | Docs |
@@ -13,7 +13,7 @@
 
 Made with the user on 2026-11-20.
 
-1. **Field.** `application.name` is added to the v2 application node in `analysis.json`. Its
+1. **Field.** `application.name` is added to the application node in `analysis.json`. Its
    value is the same as `application_name`.
 2. **Keep `application_name`.** Renaming it was rejected. The parity rule forbids renaming shared
    fields, and `codeanalyzer-python` and `python-sdk` read `application_name`.

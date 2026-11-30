@@ -5,7 +5,7 @@
 > **Canonical home:** `codellm-devkit/.github → docs/design/specs/2026-10-04-codeanalyzer-go-neo4j-projection.md`
 > — staged here on the fork because `lamwassi` has pull-only access upstream; a maintainer
 > ports it. **Tracked under epic** `codellm-devkit/.github#94` (`codeanalyzer-go → canonical
-> schema v2`), whose summary already scopes "both projections (analysis.json + Neo4j)" and
+> schema`), whose summary already scopes "both projections (analysis.json + Neo4j)" and
 > lists the Neo4j backend rung + SDK frontend rung.
 >
 > This is the *what* (the contract + decisions). The sequenced *how* is the sibling
@@ -16,8 +16,8 @@
 
 ## 1. Contract-Impact Triage
 
-**Does this change the schema v2 JSON output?** No. The Neo4j backend is a **second
-projection of the frozen v2 envelope** the JSON path already emits, keyed on the identical
+**Does this change the JSON output?** No. The Neo4j backend is a **second
+projection of the frozen envelope** the JSON path already emits, keyed on the identical
 `can://` ids and `@line:col` ordinal ids — JSON and graph join on one string, built once
 upstream, never recomposed. No new JSON node/field/id shape.
 
@@ -145,7 +145,7 @@ Python encoding only.
 
 ## 5. Package layout
 
-Analyzer (new, sibling to `internal/syntactic_analysis/v2emit/`, off the JSON hot path):
+Analyzer (new, sibling to `internal/syntactic_analysis/emit/`, off the JSON hot path):
 
 ```
 internal/neo4j/
@@ -155,7 +155,7 @@ internal/neo4j/
   rows.go      output-agnostic row IR: GraphRows/NodeRow/EdgeRow/NodeRef, RowBuilder
                (in-memory MERGE, deferred edges), applicationPrefix/descendantPrefix,
                prune(), Cypher-literal rendering, in-memory-only `module` grouping field
-  project.go   pure projector: v2.Analysis tree → GraphRows. No I/O, no driver
+  project.go   pure projector: schema.Analysis tree → GraphRows. No I/O, no driver
   cypher.go    snapshot writer → self-contained idempotent graph.cypher
   bolt.go      incremental writer → content-hash-diffed per-module Bolt push, schema-version
                gate, --eager purge/prune (lazy driver dependency)
@@ -183,13 +183,13 @@ Plus `GoBackend` union + `cache_subdir` "go" key in `cldk/analysis/commons/backe
 Epic #94's release plan already states: **"Neo4j projection and the JSON schema move in
 lockstep."** Concretely:
 
-- **Analyzer** ships the `internal/neo4j/` projection as part of the v2 line. `--emit neo4j`
+- **Analyzer** ships the `internal/neo4j/` projection as part of the 2.0.0 schema line. `--emit neo4j`
   is independently landable behind the existing flag stubs; it produces a graph at
   full-depth = L4, the max implemented level (L3 and then L4 landed additively, each with no
   contract change — the L1 reserve).
-- **SDK** (`GoAnalysisBackend`) pins the analyzer version **only after** the analyzer v2
+- **SDK** (`GoAnalysisBackend`) pins the analyzer version **only after** the analyzer
   release is cut — same ordering constraint as the JSON wiring (the SDK's Go models can't
-  parse v2 until then, and there is no Go wiring yet, so this is net-new, not a migration).
+  parse the output until then, and there is no Go wiring yet, so this is net-new, not a migration).
 - **Version lockstep:** `SCHEMA_VERSION = "2.0.0"` on both sides; the SDK gates on the
   analyzer-version floor (additive-MINOR suspended for the 2.0.0 line).
 

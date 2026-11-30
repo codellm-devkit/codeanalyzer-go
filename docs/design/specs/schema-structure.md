@@ -1,9 +1,9 @@
-# v2 `analysis.json` — structure reference (keys only)
+# `analysis.json` — structure reference (keys only)
 
-The key skeleton of the canonical CLDK v2 output (`--analysis-schema 2`). This is a
+The key skeleton of the canonical CLDK output. This is a
 quick map of the node tree and every field; the *decisions* behind the shape live in
-[`v2-l1-emission.md`](./v2-l1-emission.md) and `CLAUDE.md` § Schema decisions, and the
-authoritative Go definitions are `internal/schema/v2/schema.go`. Field names here are
+[`l1-emission.md`](./l1-emission.md) and `CLAUDE.md` § Schema decisions, and the
+authoritative Go definitions are `internal/schema/schema.go`. Field names here are
 the JSON tags from that file.
 
 ## Tree
@@ -156,13 +156,13 @@ The same shape whether it sits under a type's `callables` (methods), a module's
   `points-to` edges add that). The D1 gaps of the 2026-10-25 re-check — closure capture writes,
   writes through reference fields of value structs, and deferred-operand writes — are closed at
   L3 (#22). A deferred call's receiver/argument paths are keyed on the variable at exit, so a
-  reassignment after the `defer` can add a spurious edge. See `v2-l3-l4-dataflow.md` §4.5
+  reassignment after the `defer` can add a spurious edge. See `l3-l4-dataflow.md` §4.5
   "L3 precision".
 - **L4 vertex keys (L4).** Formals `@formal_in:<i>`, `@formal_out` / `@formal_out:<i>`;
   actuals `<call-key>/actual_in:<i>`, `<call-key>/actual_out` / `…/actual_out:<i>`. `formal_in` and
   `actual_in` are always indexed; `formal_out`/`actual_out` are bare iff the group has exactly one
   vertex. The SDK reads `of`, never an index into `parameters[]` (`formal_in:0` is a method's
-  receiver). See `v2-l3-l4-dataflow.md` §4.6–§4.7.
+  receiver). See `l3-l4-dataflow.md` §4.6–§4.7.
 - **Spans.** A statement node's span is its AST node's range, and a clause head ends at its
   colon. For a callable with `source_file` (a method declared apart from its receiver type,
   or a closure inside one), body spans index `symbol_table[source_file].source`, as the

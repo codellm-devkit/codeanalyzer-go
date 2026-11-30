@@ -6,13 +6,13 @@ layer serializes them into the schema shape.
 
 ## Schema decisions
 
-Decisions made with the user during the v1 → v2 migration design loop
+Decisions made with the user in the schema design loop
 (`designing-cldk-changes`), spine order. Each is a leaf-level addition to the shared
-v2 vocabulary (parity clause: add at the leaves, never rename shared names). The
-committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
+vocabulary (parity clause: add at the leaves, never rename shared names). The
+committed spec is the full transcript: `docs/design/specs/l1-emission.md`.
 
 ### Identity & positioning (Group A — reused verbatim by L3/L4)
-- **`application.name`** [user, 2026-11-20; spec `docs/design/specs/v2-application-name-field.md`]: an additive
+- **`application.name`** [user, 2026-11-20; spec `docs/design/specs/application-name-field.md`]: an additive
   field with the same value as `application_name`. `application_name` is kept unchanged (renaming a shared
   field is forbidden), and `:GoApplication.name` carries the same value in Neo4j.
 - **`application.id`** = `can://<app>` (app outermost, so a polyglot app shares one prefix),
@@ -20,7 +20,7 @@ committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
   (per the CLI contract; the SDK's Neo4j backend must use the same anchor). Module ids are
   `can://<app>/go/<file>`; externals are language-neutral `can://<app>/@external/<import-path>/<Type>/<Member>` (see § Id member segments).
   L3/L4 build ids on this unchanged.
-- **Id member segments (spec `docs/design/specs/v2-go-ids.md`, issue #46)**: a type is
+- **Id member segments (spec `docs/design/specs/go-ids.md`, issue #46)**: a type is
   `<module>/<Type>`; a method is `<module>/<Type>/<Method>`; a package-level function is
   `<module>/<Name>` (a method declared in another file uses that file as `<module>`, see
   § Cross-file method ids below); a closure is `<enclosing>/closure_N`. The package import path is dropped:
@@ -45,10 +45,10 @@ committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
   type gets `<declaring-module>/<Type>/<Method>`, e.g. `…/handlers.go/frontendServer/logoutHandler`.
   The node stays in the receiver type's `callables{}`. `source_file` is kept for text recovery.
   Neo4j adds `GO_DECLARES` from the declaring `:GoModule` to the method, beside `GO_HAS_METHOD`.
-  Spec: `docs/design/specs/v2-go-ids.md` § Amendment.
+  Spec: `docs/design/specs/go-ids.md` § Amendment.
 - **Generic types**: `signatureOf()` carries no type parameters, so a generic type or method
   ids as `<module>/<Set>/<Add>`, with no `[T]` in the id.
-- **`start_line` / `end_line`** [user, 2026-11-21; spec `docs/design/specs/v2-span-lines.md`]: top-level keys next
+- **`start_line` / `end_line`** [user, 2026-11-21; spec `docs/design/specs/span-lines.md`]: top-level keys next
   to `span` on `Module` (added 2026-11-21 so the JSON and Neo4j modules match), `Import`, `Parameter`, `Callable`, `Type`, `Field` and `BodyNode`, equal to `span.start[0]` and
   `span.end[0]`. No `code_start_line`. Neo4j nodes carry the same two properties beside `span_json`.
 - **`span.bytes`** = **UTF-8 byte offsets** into `module.source` (Go strings are
@@ -56,8 +56,8 @@ committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
 
 ### `type` node
 - **`kind`** ∈ `struct | interface | alias | defined` — Go's four type-declaration
-  shapes. Collapses v1's `is_interface` boolean. (`alias` = `type X = Y`;
-  `defined` = `type X Y` over a non-struct, e.g. `type Celsius float64`.)
+  shapes (`alias` = `type X = Y`; `defined` = `type X Y` over a non-struct, e.g.
+  `type Celsius float64`).
 - **Methods** (declared outside the type in Go source) are resolved to their receiver
   type and placed in that `type.callables{}`; receiver recorded as a field. The tree
   reflects containment, not source location.
@@ -68,8 +68,8 @@ committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
 ### `callable` node
 - **`error_channel[]`** populated from `error`-typed return values (Go's error idiom);
   those returns remain in `return_type` too. Maps Go onto the shared field.
-- **Closures / function literals** → nested `callables{}` on the enclosing callable
-  (replaces v1 `InnerCallables`); each closure gets its own `can://` id.
+- **Closures / function literals** → nested `callables{}` on the enclosing callable;
+  each closure gets its own `can://` id.
 - **`source_file`** (optional; added in the 2026-09-29 design loop): Go allows a method
   to be declared in a *different file* than its receiver type. The method node stays
   nested under its receiver type (containment-by-receiver, above), but its `span.bytes`
@@ -87,8 +87,8 @@ committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
   shared keystone vocabulary when a second language needs it.
 
 ### `call` body node
-- Typed **`is_goroutine`** and **`is_deferred`** boolean fields (`defer` is net-new vs
-  v1). `is_constructor_call` **dropped** — Go has no constructors.
+- Typed **`is_goroutine`** and **`is_deferred`** boolean fields. No
+  `is_constructor_call`: Go has no constructors.
 - `callee` is the sanctioned `null → id` refinement slot (null at L1, backfilled at L2).
 
 ### `external_symbols` (L2 library calls)
@@ -108,8 +108,8 @@ committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
 - Mirrors the Python/Java precedent (library callees are leaf nodes at application scope);
   on by default at L2, no flag.
 
-### L3 body and edges (`-a 3`; spec `docs/design/specs/v2-l3-l4-dataflow.md`)
-- **Body node `id`** = `<callable-id>@<key>` (`v2.GlobalOrdinal`) on **every** body node,
+### L3 body and edges (`-a 3`; spec `docs/design/specs/l3-l4-dataflow.md`)
+- **Body node `id`** = `<callable-id>@<key>` (`schema.GlobalOrdinal`) on **every** body node,
   **from `-a 1` on** (not L3+ only) — Python parity (codeanalyzer-python stamps body ids at
   L1). **`parent`** (L3 only) = the local key of the statement a satellite call sits in.
 - **Body kinds: shared vocabulary only, no Go-specific kinds** — `if` → `branch`;
@@ -128,7 +128,7 @@ committed spec is the full transcript: `docs/design/specs/v2-l1-emission.md`.
 - **`k_limit`** (envelope, L3+ only) = `--graph-field-depth` (default 3), the access-path
   bound of the syntactic `ddg` (`x.f.g.h` → `x.f.g.*`); `ddg.prov` is `["ssa"]` (parity).
 
-### L4 SDG (`-a 4`; spec `docs/design/specs/v2-l3-l4-dataflow.md` §4.6–§4.16, §6)
+### L4 SDG (`-a 4`; spec `docs/design/specs/l3-l4-dataflow.md` §4.6–§4.16, §6)
 Reuses Group A ids/spans and the L3 vocabulary unchanged; every L4 fact is an addition
 (`-a 3` ⊆ `-a 4`, gated). Leaves:
 - **Vertices** (body nodes, span-less, no `callee`): `@formal_in:<i>`, `@formal_out[:<i>]`,
@@ -162,20 +162,20 @@ Reuses Group A ids/spans and the L3 vocabulary unchanged; every L4 fact is an ad
 - A Go-specific `select` cfg kind was not added (`select` is a `switch` with `switch_case`
   edges).
 
-### Repository-artifact decisions (spec `docs/design/specs/v2-artifacts.md`, branch `feat/artifacts`)
+### Repository-artifact decisions (spec `docs/design/specs/artifacts.md`, branch `feat/artifacts`)
 Made with the user in the 2026-11-19 design loop, anchored on `codeanalyzer-python`'s `PyArtifact` / `PyDependency`.
 - **Placement:** `application.artifacts{<path>: artifact}` (map); `application.dependencies[]` (list).
 - **Scope:** all non-`.go` project files [user, 2026-11-19]. Binaries are metadata only (`source:""`) [user]. Discovery skips what the Go analysis skips (`utils.IsVendored`: `vendor`, `testdata`, `.git`, also a `.git` file), and the tool's own outputs (the `-o` and `-c` directories whole unless they hold the project; `graph.cypher` in the working directory for `--emit neo4j` without `-o`). A symlinked file is followed only to a file inside the project.
 - **Artifact id:** `can://<app>/artifact/<path>`, app-scoped (Python parity) [user]. The Go projector's `:Artifact` flips to `CanNode=true`.
 - **Package id:** version-less `pkg:golang/<module-path>` [user]; version lives on the dependency edge.
 - **Source text:** `--artifact-text`, on by default; `--no-artifact-text` drops it (Python and TypeScript parity) [user]. `config_keys` deferred [user].
-- **Dependencies:** every `go.mod` require; `direct=false` on `// indirect`; `kind:"runtime"`; `go.sum` supplies `locked_version` only, `go.sum`-only entries excluded [user]. `locked_in` names the `go.sum` artifact that locked it; the projector reads it, and `v2.PackageID` is the one package-id builder. A `replace` keeps the dependency's `name` and `spec`, records `replaced_by` (`<path>@<version>` or a local directory, which also adds `"replace"` to `prov`), and takes `locked_version` from the replacement, by Go's replace rule.
+- **Dependencies:** every `go.mod` require; `direct=false` on `// indirect`; `kind:"runtime"`; `go.sum` supplies `locked_version` only, `go.sum`-only entries excluded [user]. `locked_in` names the `go.sum` artifact that locked it; the projector reads it, and `schema.PackageID` is the one package-id builder. A `replace` keeps the dependency's `name` and `spec`, records `replaced_by` (`<path>@<version>` or a local directory, which also adds `"replace"` to `prov`), and takes `locked_version` from the replacement, by Go's replace rule.
 - **`provides_imports`:** longest-prefix match against `go.mod` module paths [user]. A `-t` run reads every project package's imports with a light package load, so it matches a full run.
 - **Level:** L1, every level, not gated [user].
 
 ## Neo4j-projection decisions
 
-The graph projection (`--emit neo4j`) is a **second projection of the same v2 envelope**,
+The graph projection (`--emit neo4j`) is a **second projection of the same envelope**,
 keyed on the identical `can://` ids — JSON and graph join on one string, never recomposed.
 These are the Go leaf decisions, made with the user in the 2026-10-04 design loop
 (`designing-cldk-changes`), under the parity clause (add `GO_`/`Go` leaves; reuse the
@@ -257,7 +257,7 @@ shared neutral vocabulary verbatim; never rename a sibling's shared name). Spec:
 ### L3 overlay (live at `-a 3`)
 - `GO_CFG_NEXT {kind}`, `GO_CDG`, `GO_DDG {var, prov}` are no longer reserved; the projector
   emits one row per JSON `cfg[]`/`cdg[]`/`ddg[]` entry (cross-projection count gate).
-  Endpoints are `:GoBodyNode` **global ids** (`v2.GlobalOrdinal(callable-id, local-key)`),
+  Endpoints are `:GoBodyNode` **global ids** (`schema.GlobalOrdinal(callable-id, local-key)`),
   never recomposed by hand. `prov` is a string-array prop.
 - `:GoBodyNode` covers every body node incl. synthetic `@entry`/`@exit` (id
   `<callable-id>@entry`, no `span_json`), each with `GO_HAS_BODY_NODE` from its callable.

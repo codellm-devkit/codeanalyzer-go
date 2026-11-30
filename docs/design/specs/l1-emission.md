@@ -1,4 +1,4 @@
-# Spec: v2 schema migration — Group A + L1 emission (codeanalyzer-go)
+# Spec: canonical schema — Group A + L1 emission (codeanalyzer-go)
 
 > **Cross-repo spec.** Canonical home is `codellm-devkit/.github → docs/design/specs/`,
 > beside the coordinating parent issue. Staged locally until that repo is available.
@@ -7,14 +7,13 @@
 
 ## Contract-Impact Triage
 
-**Does this change schema v2 output?** Yes — it is the schema-major migration that
-introduces the v2 shape for Go: `application.id`, the `can://` id grammar, `@line:col`
+**Does this change the output?** Yes — it introduces the canonical shape for Go: `application.id`, the `can://` id grammar, `@line:col`
 ordinal ids (defined here, populated by L3/L4), `span` with UTF-8 byte offsets, the
 additive tree, `source` per module, and `body{}` with `call` nodes.
 
 | Change type | Analyzers | SDKs | Docs |
 | --- | --- | --- | --- |
-| Schema v2 migration | **codeanalyzer-go** (emission rewrite) | **python-sdk** (Go model remap, lockstep) | CLAUDE.md, this spec |
+| Canonical schema | **codeanalyzer-go** (emission rewrite) | **python-sdk** (Go model remap, lockstep) | CLAUDE.md, this spec |
 
 Arrived from `planning-cldk-work` with collision **Group A** known (identity + span);
 its vocabulary is designed once here and reused verbatim by the deferred L3/L4 train.
@@ -23,7 +22,7 @@ its vocabulary is designed once here and reused verbatim by the deferred L3/L4 t
 
 Every decision below was made with the user, node by node in spine order. Full copy in
 `codeanalyzer-go/CLAUDE.md` § Schema decisions. Anchored on the keystone
-(`canonical-schema.md`) and the completed **TypeScript** v2 migration (closest structural
+(`canonical-schema.md`) and the completed **TypeScript** analyzer (closest structural
 analog: module functions + interfaces + structural types).
 
 ### Root envelope (settled spine, kept as-is)
@@ -44,7 +43,7 @@ application:{ id, kind:"application", symbol_table, call_graph, param_in, param_
 ### `type`
 | Decision | Choice |
 | --- | --- |
-| `kind` | `struct \| interface \| alias \| defined` (collapses v1 `is_interface`) |
+| `kind` | `struct \| interface \| alias \| defined` |
 | Method placement | resolved to receiver type's `callables{}`; receiver as a field |
 | `base_types[]` | embedded type ids (struct/interface embedding) |
 | `interfaces[]` | computed structural satisfaction (method-set matching) |
@@ -59,7 +58,7 @@ application:{ id, kind:"application", symbol_table, call_graph, param_in, param_
 #### Cross-file methods — the `source_file` amendment (design loop, 2026-09-29)
 
 The eval on real Go apps (dae/openbao/cockroach, ~3292 empty spans; cobra clean)
-exposed a datamodel collision: v2 nests a method under its **receiver type**
+exposed a datamodel collision: the schema nests a method under its **receiver type**
 (containment-by-receiver, § `type` above), but Go lets a method be declared in a
 *different file* than its type. The keystone and the **Java** reference both fix
 `span.bytes` as offsets into the **nesting module's** `source` (Java's SDK slices a
@@ -95,8 +94,7 @@ spelling). Recorded so the promotion is a known follow-up, not a rediscovery.
 | `callee` | sanctioned `null → id` refinement slot (null at L1, backfilled L2) |
 
 ### Edges (Group C, settled here for L2)
-`call_graph: [{src, dst, prov, weight}]` at application scope (rename from v1
-`{source, target, type, provenance}`).
+`call_graph: [{src, dst, prov, weight}]` at application scope.
 
 ### CLI conformance (cli-contract.md)
 The current `cango` CLI is non-conformant. Bring it to the contract as part of this
@@ -115,12 +113,12 @@ train (the SDK facade depends on a uniform flag surface across backends):
 
 ## Release plan
 
-- **Train 1 — v2.0.0 (coordinated major, lockstep).** codeanalyzer-go emission rewrite
+- **Train 1 — schema 2.0.0 (coordinated major, lockstep).** codeanalyzer-go emission rewrite
   (L1 tree/source/ids/body-with-calls, then L2 call_graph) + Neo4j relabel; python-sdk
-  Go model remap to v2 keeping every public accessor name/return type identical.
+  Go model remap keeping every public accessor name/return type identical.
 - **Ordering constraint (first-class):** pin the analyzer version in the SDK **only once
-  both are released**. Until then the SDK's old Go models won't parse v2 output.
-- **Superset gate:** v2 output must contain every fact v1 did, modulo sanctioned drops
+  both are released**. Until then the SDK's old Go models won't parse the output.
+- **Superset gate:** the output must contain every fact the internal model holds, modulo sanctioned drops
   (`code`, `is_*` booleans folded into `kind`, `is_constructor_call`).
 - **Deferred (Train 2+):** L3 (CFG/CDG/DDG), L4 (SDG). Reuse Group A ids/spans + Group C
   edge shape unchanged; no new schema-major coordination.
@@ -138,7 +136,7 @@ work spans two repos on their own clocks and needs a coordination record:
 2. codeanalyzer-go: L1 emission (tree, source, ids, body-with-call-nodes)
 3. codeanalyzer-go: L2 emission (call_graph rename @ app scope)
 4. codeanalyzer-go: Neo4j projection (implements the deferred `--emit neo4j`/`schema`)
-5. python-sdk: Go v2 model remap (accessors stable)
+5. python-sdk: Go model remap (accessors stable)
 6. release + pin (once both cut)
 
 Children filed just-in-time as picked up; this spec records the full plan.

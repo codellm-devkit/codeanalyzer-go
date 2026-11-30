@@ -36,7 +36,7 @@ siblings is required too; and the id grammar has to change for polyglot apps any
    with the shared SDK taint code unchanged (§6).
 6. Neo4j projection fills the already-reserved `GO_CFG_NEXT/GO_CDG/GO_DDG/GO_PARAM_IN/GO_PARAM_OUT/
    GO_SUMMARY` overlay.
-7. python-sdk: a v2 Go model, a `GoAnalysis` facade, a local `GoCodeanalyzer` backend and a
+7. python-sdk: a Go model, a `GoAnalysis` facade, a local `GoCodeanalyzer` backend and a
    `GoNeo4jBackend`, answering the same L1/L2/L3/L4 surface the Python/Java/TS facades do.
 
 ### Non-goals
@@ -68,8 +68,8 @@ siblings is required too; and the id grammar has to change for polyglot apps any
   `cli-contract.md`. Where the keystone and the **shipped siblings** disagree, this design follows
   the shipped siblings (Python 1.6.x, Java 3.3.x) because the SDK is written against them; each such
   case is called out.
-- **Golden rule** (from the v2 migration): keep everything that computes facts; add L3/L4 as new
-  computation; the v2 emitter stays the single serialization point.
+- **Golden rule:** keep everything that computes facts; add L3/L4 as new
+  computation; the emitter stays the single serialization point.
 - **Substrate:** `golang.org/x/tools v0.52.0` (`go.mod`, `go 1.26.0`) is already a dependency —
   `go/cfg`, `go/ssa`, `go/ssa/ssautil` and `go/callgraph/vta` are available with no new module.
   VTA is seeded with no initial call graph (its internal lazy CHA, §4.8); `go/callgraph/cha` is
@@ -80,7 +80,7 @@ siblings is required too; and the id grammar has to change for polyglot apps any
   run must not pay L4 cost; `--emit neo4j` runs at max implemented depth (now 4) and rejects `-a` and
   `--graph-field-depth`.
 - python-sdk rules: the Iron Rule (no public accessor changes name/signature/return type); new
-  capability only as new methods; models are `extra="ignore"` mirrors of v2 (PR #434's choice;
+  capability only as new methods; models are `extra="ignore"` mirrors of the schema (PR #434's choice;
   the TypeScript and Java wire models are `extra="ignore"` since python-sdk #386, per their
   module docstrings on `main` — an additive analyzer release parses without an SDK edit; §7).
 
@@ -89,8 +89,8 @@ siblings is required too; and the id grammar has to change for polyglot apps any
 As of 2026-10-25 (code at `3504445`, branch `feat/l3-dataflow` = `feat/l4-sdg`):
 
 - **Phases 0 and 1 were implemented together on PR #16** (§9; merged as `f9a39bb`). L1/L2/L3 on
-  v2, Neo4j projection live through L3 (as of this snapshot; L4 is now live too, Status header).
-- **Phase 0 (live):** `can://<app>/go/…` ids (§4.1, `internal/schema/v2/ids.go`); L2 library calls
+  the canonical schema, Neo4j projection live through L3 (as of this snapshot; L4 is now live too, Status header).
+- **Phase 0 (live):** `can://<app>/go/…` ids (§4.1, `internal/schema/ids.go`); L2 library calls
   with `application.external_symbols` (§4.14); co-positioned call keys `l:c/n`; `is_deferred`;
   `typeKind` emits `alias`/`defined`; `GO_DDG` `_k = var|prov`; the per-package call-site index
   (`callsite_index.go`) replacing the per-site AST walk; body-node `id` from `-a 1`.
@@ -106,10 +106,10 @@ As of 2026-10-25 (code at `3504445`, branch `feat/l3-dataflow` = `feat/l4-sdg`):
   adds VTA (§4.8).
 - **Not yet built (Phase 2)** — *superseded: Phase 2 is now implemented; see the Status header.
   Kept as the 2026-10-25 snapshot.* `-a 4` is rejected by the CLI; no `LevelSDG` in `internal/options`;
-  no `--strict`; `--emit neo4j` forces `LevelDataflow` (L3); `v2.Analysis` has no `degraded` and
+  no `--strict`; `--emit neo4j` forces `LevelDataflow` (L3); `schema.Analysis` has no `degraded` and
   the package doc says L4 fields are not declared; `ExternalSymbol` has no receiver or body;
   `GO_PARAM_IN`/`GO_PARAM_OUT`/`GO_SUMMARY` stay `Reserved`.
-- **python-sdk:** Go v2 L1/L2 support is on PR #434 (branch `pr-434-v3`; merged into python-sdk
+- **python-sdk:** Go L1/L2 support is on PR #434 (branch `pr-434-v3`; merged into python-sdk
   `main` on 2026-10-26, after this section was written); the SDK work builds on it (§7). It cannot yet parse `-a 3` output (§7 prerequisites). `add-go-support` is
   obsolete.
 
@@ -137,7 +137,7 @@ Reason: polyglot applications — one `<app>` prefix scopes every language's nod
 `under_callable` / Neo4j prune prefixes assume app-outermost, and `@external` homes merge across
 languages. Ships as its own release **before** L3 (Phase 0), so L3/L4 are built on final ids.
 Breaking change; acceptable now because no released SDK consumes Go output. Update CLAUDE.md
-§ Identity, `v2-schema-structure.md`, Neo4j prune/scope Cypher (`cypher.go`, `bolt.go`), and the
+§ Identity, `schema-structure.md`, Neo4j prune/scope Cypher (`cypher.go`, `bolt.go`), and the
 `:GoApplication` id. Mirror Python's application-root handling (`id = can://<app>` matched
 separately from the `can://<app>/` descendant prefix).
 
@@ -817,7 +817,7 @@ Fill the reserved overlay, no contract renames:
   `--graph-field-depth` help says "at -a 3 only". Phase 2 adds `LevelSDG`, accepts `-a 4`, adds
   `--strict`, sets the neo4j level per D4, handles `-t` per D9, and updates the help to "L3+".
 - **`--emit neo4j` level (D4) [user].** `--emit neo4j` runs at max implemented depth = **L4**, and
-  `-a` / `--graph-field-depth` with it stay an error — the same as Python and Java v2. (Letting
+  `-a` / `--graph-field-depth` with it stay an error — the same as Python and Java. (Letting
   `--emit neo4j` accept `-a ≤ max` would be a CLI-contract change shared with the siblings; not
   decided here.)
 - **`--target-files` with L4 (D9) [user].** L4 is whole-program, so a targeted run cannot produce
@@ -833,7 +833,7 @@ Fill the reserved overlay, no contract renames:
   - The README documents both rules under Neo4j and in Upgrading.
 - Envelope: emit `k_limit` at L3+ (Python precedent; harmless superset of the keystone's "at L4").
 - `max_level` = requested level.
-- **Envelope and tree fields (amended, A18).** `v2.Analysis` gains `degraded` (§4.15); `BodyNode`
+- **Envelope and tree fields (amended, A18).** `schema.Analysis` gains `degraded` (§4.15); `BodyNode`
   gains `of`; `Callable` gains `summary`; `Application` gains `param_in`/`param_out`;
   `ExternalSymbol` gains `receiver` and `body` (§6). All absent below `-a 4` (the `schema.go`
   package doc's "L4 fields … are not declared here" is retired).
@@ -966,7 +966,7 @@ amendments are folded into the sections above. Decisions:
   `-a 4` peak RSS and its ratio to `-a 3`), not gated: L4 is whole-program. (Was: `-a 4` peak
   RSS ≤ 1.5× `-a 3` on the Kubernetes root.) Export-data loading is a separate follow-up (§4.13).
 - **D4 [user]:** `--emit neo4j` runs at max implemented depth = L4; `-a`/`--graph-field-depth`
-  with it stay an error, as in Python and Java v2 (§4.12).
+  with it stay an error, as in Python and Java (§4.12).
 - **D5 [call]:** a lazy Bolt push upserts every L4 row on every push; removing stale L4 rows needs
   `--eager`, documented in the README (§4.11).
 - **D6 [call]:** `of` = `<return>` / `<return>:<i>` (never user names); unnamed or `_` params
@@ -1065,7 +1065,7 @@ addition now; the cross-language SDK taint revisit is deferred (§11).
 ## 7. SDK (python-sdk) [user: in scope; Claude may write it]
 
 Build on python-sdk PR #434 (L1/L2 Go support: models, ABC, local + Neo4j backends, facade, factory;
-branch `pr-434-v3`, unmerged as of 2026-10-25), fixing it first against the v2-only analyzer.
+branch `pr-434-v3`, unmerged as of 2026-10-25), fixing it first against the current analyzer.
 `add-go-support` is obsolete.
 
 - **Phase 3 prerequisites (amended, A22)** — on `pr-434-v3` today:
@@ -1085,7 +1085,7 @@ branch `pr-434-v3`, unmerged as of 2026-10-25), fixing it first against the v2-o
 - **`of`, not `parameters[]` (A9).** Go backends resolve formals by `of`; `formal_in:0` is the
   receiver for a method.
 - **Models** `cldk/models/go/`: `extra="ignore"` (PR #434's choice, matching TS/Java since #386)
-  mirror of Go v2 (module/type/field/callable/body node/edges/external symbols incl. `receiver` and
+  mirror of the Go schema (module/type/field/callable/body node/edges/external symbols incl. `receiver` and
   `body`, `degraded`), mirroring how `cldk/models/python` and `java` model L3/L4.
 - **Facade** `GoAnalysis` via `CLDK.go(...)` and the legacy shim; `GoAnalysisBackend` ABC with
   `N="Go"`, `P="GO_"`.
@@ -1209,13 +1209,13 @@ final-review fixes: 31.5 s at 7.7 GB.) The full results, insights and limitation
 | 0 | analyzer | **merged (PR #16, `f9a39bb`).** id grammar `can://<app>/go/…`; **L2 external calls (§4.14)**; L1 co-positioned call keys; `is_deferred`; `typeKind` alias/defined; `GO_DDG` `_k`; call-site position index (perf) | analyzer next **breaking** version (wheel is at 0.1.0 with no local tags — builder confirms the released version and bumps the major, or the minor if still 0.x) |
 | 1 | analyzer | **merged (PR #16, `f9a39bb`).** L3: body statements, CFG (+defer chain, panic), CDG, syntactic DDG, CLI `-a 3`/`--graph-field-depth`, Neo4j CFG/CDG/DDG, gates | minor |
 | 2 | analyzer | **Prerequisites, in order (A24):** (1) #26 shared call/closure walker (incl. `//line` spans), first — returns `(*ast.CallExpr, key)`, `(*ast.FuncLit, closure name)` and call → host maps, replacing the index-paired L1/L3 walks; (2) #17 closure call resolution, after #26 — closures carry a declaring `Path` and `call_graph` gains edges from closures; (3) the #22 L3 fixes (D1, §4.5), then the #28 satellite-`parent` tests and a Go 1.23+ fixture — before L4 port wiring (changing L3 after L4 would re-baseline every L4 gate); (4) #27 streaming JSON and AST release — before the real-app L4 eval, can run in parallel with the L4 core; (5) schema and CLI scaffolding (A14, A18, A19, A17 declarations, a `-a 1..4` monotonicity harness) — the first L4 task. Dependencies: #26 → #17 → (VTA, summaries); #22 fixes → port wiring and gates; scaffolding → all of L4; #27 → the Kubernetes eval. **Then L4:** SSA spike (D3 measurement) and build (D2), SSA → L3 join, VTA, `degraded` marker (§4.15), external stand-ins (`external_symbols` `receiver`/`body`), vertices, param edges, summaries, port wiring, type-based alias delta, Neo4j L4 overlay, `--emit neo4j` at L4 (per D4), real-app eval | minor |
-| 3 | python-sdk | Go v2 models (first the §7 prerequisites: `GoType.kind`, L3 fields), facade, local + Neo4j backends, L1–L4 accessors, taint e2e | minor; pins the analyzer only after Phase 2 is released |
+| 3 | python-sdk | Go models (first the §7 prerequisites: `GoType.kind`, L3 fields), facade, local + Neo4j backends, L1–L4 accessors, taint e2e | minor; pins the analyzer only after Phase 2 is released |
 
 Tracking: `codellm-devkit/.github` parent issue + one sub-issue per PR (Phase 0+1 as one) (filed just-in-time),
 per `issue-and-pr-tracking.md`. Each phase gets its own implementation plan.
 Docs updated per phase: CLAUDE.md § Schema decisions (new Go leaves: `defer_resume`, stand-ins,
 `<return>:<i>`, kind mapping), `docs/design/roadmap.md` (L3/L4 un-deferred),
-`v2-schema-structure.md`, README "Architecture & Tooling" (substrate slots: CFG = go/ast hand-built
+`schema-structure.md`, README "Architecture & Tooling" (substrate slots: CFG = go/ast hand-built
 with go/cfg differential; def-use = syntactic reaching-defs with go/ssa differential; oracle = VTA
 dispatch + type-based may-alias).
 
@@ -1264,4 +1264,4 @@ dispatch + type-based may-alias).
 | Over-approximation noise (defer chain, pass-through, CDG in summaries) | acceptable by anti-goal; library models file narrows hot spots |
 | Breaking id change disrupts users | ship alone in Phase 0, before SDK pin; no released SDK consumes Go output |
 | Determinism with parallel L3 / map iteration | collect-then-sort, ids minted outside workers, `-j` gate |
-| Divergence between JSON and Neo4j | cross-projection gate; shared projector over the same v2 tree |
+| Divergence between JSON and Neo4j | cross-projection gate; shared projector over the same tree |

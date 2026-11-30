@@ -27,7 +27,7 @@ M1 schema.go (contract + conformance test + --emit schema)
 M2 rows.go (GraphRows + RowBuilder: MERGE-dedup, deferred edges, prune, scoping, literals)
      │  (the IR both writers consume)
      ▼
-M3 project.go (pure projector: v2.Analysis tree → GraphRows)   ◄── the intellectual core
+M3 project.go (pure projector: schema.Analysis tree → GraphRows)   ◄── the intellectual core
      │
      ├─────────────────────────────┬──────────────────────────────┐
      ▼                             ▼                              ▼
@@ -102,7 +102,7 @@ imports + external ghosts; (d) neutral artifact/package layer + reserved-overlay
 - **No dangling** (`TestNeo4j_NoDangling`): every edge endpoint is an emitted node.
 - **Two-projection agreement** (`TestNeo4j_IdParity`): every graph `can://`/ordinal id has a
   matching JSON-tree node and vice-versa (modulo containment edges) — cross-checks against
-  `v2emit.Emit` output on the same fixture.
+  `emit.Emit` output on the same fixture.
 - **Go-specific** gates: `:GoType.kind` carries the four kinds; `GO_EMBEDS` vs `GO_SATISFIES`
   split correct; `source_file` prop present only on a cross-file method; `is_goroutine` set
   on a `go`-statement call node; reserved overlay sections emit zero rows at L2.
