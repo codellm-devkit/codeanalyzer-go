@@ -34,6 +34,9 @@ func repoAnalysis() *v2.Analysis {
 					DeclaredIn: goMod, Prov: []string{"declared"}},
 				{Name: "golang.org/x/tools", Ecosystem: "golang", Spec: "v0.52.0", Kind: "runtime", Direct: true,
 					LockedVersion: "v0.52.0", LockedIn: toolsSum, DeclaredIn: toolsMod, Prov: []string{"declared", "lockfile"}},
+				{Name: "example.com/x", Ecosystem: "golang", Spec: "v1.0.0", Kind: "runtime", Direct: true,
+					LockedVersion: "v1.2.0", LockedIn: goSum, ReplacedBy: "example.com/y@v1.2.0", DeclaredIn: goMod,
+					Prov: []string{"declared", "lockfile"}},
 			},
 		},
 	}
@@ -65,10 +68,14 @@ func TestProject_RepositoryLayerRows(t *testing.T) {
 	}
 
 	decl := edges[RelDeclaresDependency]
-	if len(decl) != 3 {
-		t.Fatalf("DECLARES_DEPENDENCY edges = %d, want 3", len(decl))
+	if len(decl) != 4 {
+		t.Fatalf("DECLARES_DEPENDENCY edges = %d, want 4", len(decl))
 	}
 	for _, e := range decl {
+		// #68: replaced_by rides the edge, only on a replaced dependency.
+		if want := map[string]any{"pkg:golang/example.com/x": "example.com/y@v1.2.0"}[e.To.Value]; e.Props["replaced_by"] != want {
+			t.Errorf("DECLARES_DEPENDENCY -> %s replaced_by = %v, want %v", e.To.Value, e.Props["replaced_by"], want)
+		}
 		if e.To.Label != LabelPackage || e.Key != "runtime" {
 			t.Errorf("DECLARES_DEPENDENCY %s -> %s:%s _k=%q, want an artifact -> Package with _k runtime", e.From.Value, e.To.Label, e.To.Value, e.Key)
 		}
@@ -80,6 +87,7 @@ func TestProject_RepositoryLayerRows(t *testing.T) {
 	want := map[string]string{
 		"pkg:golang/github.com/gorilla/mux": base + "go.sum",
 		"pkg:golang/golang.org/x/tools":     base + "tools/go.sum",
+		"pkg:golang/example.com/x":          base + "go.sum",
 	}
 	locks := edges[RelLocks]
 	if len(locks) != len(want) {
