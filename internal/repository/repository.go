@@ -20,6 +20,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
@@ -260,8 +261,10 @@ func readArtifact(abs string, info fs.FileInfo, rel string, captureText bool) (s
 		return schema.GoArtifact{}, fmt.Errorf("replaced during analysis; not the file the walk saw")
 	}
 
+	buf := copyBufs.Get().(*[]byte)
+	defer copyBufs.Put(buf)
 	s := newSniff()
-	if _, err := io.Copy(s, f); err != nil {
+	if _, err := io.CopyBuffer(s, onlyReader{f}, *buf); err != nil {
 		return schema.GoArtifact{}, err
 	}
 	s.finish()
@@ -282,23 +285,47 @@ func readArtifact(abs string, info fs.FileInfo, rel string, captureText bool) (s
 		return art, nil
 	}
 
-	// Second read, for the text only. The bytes must hash to what the first pass
-	// hashed; otherwise the file changed in between, and its source would not match
-	// its recorded hash, so it is skipped with an error instead.
+	// Second read, for the text only.
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return schema.GoArtifact{}, err
 	}
-	h := sha256.New()
-	var text bytes.Buffer
-	if _, err := io.Copy(io.MultiWriter(h, &text), f); err != nil {
+	text, err := readText(f, s.size, s.sum(), *buf)
+	if err != nil {
 		return schema.GoArtifact{}, err
 	}
-	if !bytes.Equal(h.Sum(nil), s.sum()) {
-		return schema.GoArtifact{}, fmt.Errorf("changed while it was read; not captured")
-	}
-	art.Source = text.String()
+	art.Source = text
 	art.Extraction = "full"
 	return art, nil
+}
+
+// copyBufs holds the 32 KB copy buffers of readArtifact. io.Copy would make a
+// new one for every file (#79): on a project of a few thousand small files that
+// is most of what discovery allocates.
+var copyBufs = sync.Pool{New: func() any { b := make([]byte, 32<<10); return &b }}
+
+// onlyReader hides an *os.File's WriteTo, so io.CopyBuffer uses the given
+// buffer and does not allocate its own.
+type onlyReader struct{ io.Reader }
+
+// readText reads r, which has size bytes, into one string allocated at that
+// size (#80): a growing buffer and then a string copy cost about 3 times the
+// size. The bytes must hash to want, the first pass's hash; otherwise the file
+// changed in between, and its text would not match its recorded hash, so it is
+// refused. buf is the copy buffer; nil makes one.
+func readText(r io.Reader, size int64, want, buf []byte) (string, error) {
+	if buf == nil {
+		buf = make([]byte, 32<<10)
+	}
+	h := sha256.New()
+	var text strings.Builder
+	text.Grow(int(size))
+	if _, err := io.CopyBuffer(io.MultiWriter(h, &text), onlyReader{r}, buf); err != nil {
+		return "", err
+	}
+	if !bytes.Equal(h.Sum(nil), want) {
+		return "", fmt.Errorf("changed while it was read; not captured")
+	}
+	return text.String(), nil
 }
 
 // formatOf names the file's format. go.mod and go.sum are named by their file name.
