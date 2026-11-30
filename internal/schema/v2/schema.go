@@ -394,8 +394,9 @@ type Dependency struct {
 	Kind            string   `json:"kind"`      // always "runtime" (go.mod has no dev/optional split)
 	Direct          bool     `json:"direct"`    // false for `// indirect`
 	LockedVersion   string   `json:"locked_version,omitempty"`
-	LockedIn        string   `json:"locked_in,omitempty"` // the go.sum artifact id that gave locked_version
-	DeclaredIn      string   `json:"declared_in"`         // the go.mod artifact id
+	LockedIn        string   `json:"locked_in,omitempty"`   // the go.sum artifact id that gave locked_version
+	ReplacedBy      string   `json:"replaced_by,omitempty"` // go.mod replace target: "<path>@<version>", or a local directory
+	DeclaredIn      string   `json:"declared_in"`           // the go.mod artifact id
 	ProvidesImports []string `json:"provides_imports,omitempty"`
 	Prov            []string `json:"prov"` // declared | lockfile
 }

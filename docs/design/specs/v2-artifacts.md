@@ -85,15 +85,26 @@ Each decision was made with the user, one question per decision, in the order be
   | `direct` | `false` when the line carries `// indirect`, else `true` |
   | `locked_version` | version pinned in `go.sum` for that module, when present |
   | `locked_in` | the `go.sum` artifact id that gave `locked_version`, when present (#72) |
+  | `replaced_by` | the `go.mod` `replace` target, when one applies: `<path>@<version>`, or a local directory (#68) |
   | `declared_in` | the `go.mod` artifact id |
   | `provides_imports` | import paths in the project that resolve to this module (see below) |
-  | `prov` | `["declared"]`, plus `"lockfile"` when `go.sum` supplies `locked_version` |
+  | `prov` | `["declared"]`, plus `"lockfile"` when `go.sum` supplies `locked_version`, plus `"replace"` when a local directory replaces it |
 - **`go.sum`-only entries are not dependencies** (user decision, the non-recommended option
   would have included them; the recommended default is not to, because `go.sum` retains
   entries for pruned modules). `go.sum` contributes only `locked_version` and `prov`.
 - **`provides_imports`**: populated by longest-prefix match of each project import path
   against the `go.mod` module paths (user decision, Python parity). Import paths that match
-  no requirement are **not** recorded in this change (see Open items).
+  no requirement are **not** recorded in this change (see Open items). A `-t` run reads the
+  import paths of every project package with a light package load (names and imports, no
+  types; the full run's build tags and test setting), so it gets the same `provides_imports`
+  as a full run (#71) [user, 2026-11-30].
+- **`replace` directives** (#68) [user, 2026-11-30]: `go.sum` records what the build uses,
+  which is the replacement. A replace applies by Go's rule: one for the required version wins
+  over a version-less one. With `replace x => y v1.2.0`, the dependency keeps `name` `x` and
+  `spec` (so the code's imports of `x` still match it, and its package is `pkg:golang/x`), gets
+  `replaced_by` `y@v1.2.0`, and takes `locked_version` from `y v1.2.0` in `go.sum`. With
+  `replace x => ../x`, the build uses a local directory: the dependency is kept, with
+  `replaced_by` `../x`, `"replace"` in `prov`, and no `locked_version`.
 
 ### Analysis level
 - **L1, every level** (user decision). Parse-only facts, identical at `-a 1` through `-a 4`.
@@ -107,7 +118,7 @@ Each decision was made with the user, one question per decision, in the order be
 - `:Package {id, ecosystem, name}` keyed by `id`. The id comes from `v2.PackageID`, the one
   place a package id is built (#72).
 - `DECLARES_DEPENDENCY` `(:Artifact)→(:Package)`, `_k = kind` (`runtime`), carrying `spec`,
-  `direct`, `prov` as properties.
+  `direct`, `prov` and, when a replace applies, `replaced_by` as properties.
 - `LOCKS` `(:Artifact)→(:Package)` from the dependency's `locked_in` artifact, carrying
   `version` (the sibling analyzers' name; it was `locked_version` before #72).
 - No `:ConfigKey` rows and no `DEFINES_CONFIG` rows in this change.
