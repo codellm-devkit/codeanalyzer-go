@@ -106,6 +106,7 @@ The unit tests and the parity gate (§6) use it as the reference.
 
 The writer receives rows from the sink and buffers them per group key.
 When a group buffer reaches `boltBatchSize` rows, the writer runs one `UNWIND` transaction.
+A node group is also flushed when its rows' text reaches `boltBatchBytes` (16 MiB), because artifact and module rows carry whole files. A row larger than that goes alone (#80).
 At the end of each phase it flushes every buffer.
 
 | Step | Action | Why the order matters |

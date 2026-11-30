@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Milestone M2: the output-agnostic row IR and the RowBuilder. GraphRows is a
@@ -267,72 +269,113 @@ func prune(p Props) Props {
 // cypherValue renders a Neo4j-legal value as a Cypher literal (used by the
 // snapshot writer; the Bolt writer passes values as parameters instead).
 func cypherValue(v Value) string {
-	switch x := v.(type) {
-	case nil:
-		return "null"
-	case string:
-		return cypherString(x)
-	case bool:
-		if x {
-			return "true"
-		}
-		return "false"
-	case int:
-		return fmt.Sprintf("%d", x)
-	case int64:
-		return fmt.Sprintf("%d", x)
-	case []string:
-		parts := make([]string, len(x))
-		for i, s := range x {
-			parts[i] = cypherString(s)
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	default:
-		// Fall back to a quoted Go rendering rather than emit something illegal.
-		return cypherString(fmt.Sprintf("%v", x))
-	}
+	var b strings.Builder
+	writeCypherValue(&b, v)
+	return b.String()
 }
 
 // cypherString renders a Cypher single-quoted string literal with escaping.
 func cypherString(s string) string {
 	var b strings.Builder
-	b.WriteByte('\'')
-	for _, r := range s {
-		switch r {
-		case '\'':
-			b.WriteString("\\'")
-		case '\\':
-			b.WriteString("\\\\")
-		case '\n':
-			b.WriteString("\\n")
-		case '\r':
-			b.WriteString("\\r")
-		case '\t':
-			b.WriteString("\\t")
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte('\'')
+	writeCypherString(&b, s)
 	return b.String()
 }
 
-// cypherMap renders a Props bag as a Cypher map literal with sorted keys (so
-// output is deterministic). An empty bag renders as "{}".
 func cypherMap(p Props) string {
+	var b strings.Builder
+	writeCypherMap(&b, p)
+	return b.String()
+}
+
+// writeCypherValue writes v as a Cypher literal to b. The snapshot writes
+// values straight to its file this way, so a large artifact source is never
+// copied into a string first (#80).
+func writeCypherValue(b scriptWriter, v Value) {
+	switch x := v.(type) {
+	case nil:
+		put(b, "null")
+	case string:
+		writeCypherString(b, x)
+	case bool:
+		if x {
+			put(b, "true")
+		} else {
+			put(b, "false")
+		}
+	case int:
+		put(b, strconv.Itoa(x))
+	case int64:
+		put(b, strconv.FormatInt(x, 10))
+	case []string:
+		put(b, "[")
+		for i, s := range x {
+			if i > 0 {
+				put(b, ", ")
+			}
+			writeCypherString(b, s)
+		}
+		put(b, "]")
+	default:
+		// Fall back to a quoted Go rendering rather than emit something illegal.
+		writeCypherString(b, fmt.Sprintf("%v", x))
+	}
+}
+
+// writeCypherString writes s as a Cypher single-quoted string literal: ', \\,
+// newline, carriage return and tab escaped, each invalid UTF-8 byte written as
+// U+FFFD. Runs of plain text are written as they are.
+func writeCypherString(b scriptWriter, s string) {
+	put(b, "'")
+	start := 0
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		var esc string
+		switch {
+		case r == '\'':
+			esc = `\'`
+		case r == '\\':
+			esc = `\\`
+		case r == '\n':
+			esc = `\n`
+		case r == '\r':
+			esc = `\r`
+		case r == '\t':
+			esc = `\t`
+		case r == utf8.RuneError && size == 1:
+			esc = string(utf8.RuneError)
+		default:
+			i += size
+			continue
+		}
+		put(b, s[start:i])
+		put(b, esc)
+		i += size
+		start = i
+	}
+	put(b, s[start:])
+	put(b, "'")
+}
+
+// writeCypherMap writes p as a Cypher map literal, keys sorted.
+func writeCypherMap(b scriptWriter, p Props) {
 	if len(p) == 0 {
-		return "{}"
+		put(b, "{}")
+		return
 	}
 	keys := make([]string, 0, len(p))
 	for k := range p {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, k+": "+cypherValue(p[k]))
+	put(b, "{")
+	for i, k := range keys {
+		if i > 0 {
+			put(b, ", ")
+		}
+		put(b, k+": ")
+		writeCypherValue(b, p[k])
 	}
-	return "{" + strings.Join(parts, ", ") + "}"
+	put(b, "}")
 }
 
 // unionLabels merges two label slices preserving order and de-duplicating,

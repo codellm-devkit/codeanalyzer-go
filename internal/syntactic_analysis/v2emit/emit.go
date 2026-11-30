@@ -134,6 +134,12 @@ func encode(w io.Writer, env *v2.Analysis, modules iter.Seq2[string, v2.Module],
 	shell := *env
 	shell.Application.SymbolTable = map[string]v2.Module{}
 	shell.Application.ParamIn, shell.Application.ParamOut, shell.Degraded = nil, nil, nil
+	// The artifacts follow symbol_table; they are written one at a time, each
+	// source streamed, in place of a stand-in (writeWithArtifacts).
+	arts := env.Application.Artifacts
+	if len(arts) > 0 {
+		shell.Application.Artifacts = map[string]v2.Artifact{artifactsHoleKey: {}}
+	}
 	data, err := json.Marshal(&shell)
 	if err != nil {
 		return err
@@ -158,7 +164,7 @@ func encode(w io.Writer, env *v2.Analysis, modules iter.Seq2[string, v2.Module],
 		}
 		first = false
 	}
-	if _, err := w.Write(data[split : len(data)-2]); err != nil {
+	if err := writeWithArtifacts(w, data[split:len(data)-2], arts); err != nil {
 		return err
 	}
 	lf := late()
