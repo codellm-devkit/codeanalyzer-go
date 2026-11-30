@@ -52,6 +52,7 @@ func emitRepository(appID string, facts *schema.RepositoryFacts) (map[string]v2.
 			Direct:          d.Direct,
 			LockedVersion:   d.LockedVersion,
 			LockedIn:        lockedIn,
+			ReplacedBy:      d.ReplacedBy,
 			DeclaredIn:      declared,
 			ProvidesImports: d.ProvidesImports,
 			Prov:            d.Prov,

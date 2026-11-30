@@ -112,11 +112,23 @@ func (a *Analyzer) Analyze() (*schema.GoApplication, error) {
 	if a.opts.Emit == options.EmitNeo4j && a.opts.OutputDir == "" {
 		graphFile = "graph.cypher" // neo4j.GraphFileName
 	}
+	// Under -t the symbol table has only the target packages; provides_imports
+	// must still cover the whole project (#71). If the light load fails, the
+	// symbol table's imports are used, and the warning says they are partial.
+	var imports []string
+	if len(a.opts.TargetFiles) > 0 {
+		var err error
+		if imports, err = repository.LoadImports(a.opts.InputPath, !a.opts.SkipTests); err != nil {
+			utils.Warn("repository: project imports not loaded, provides_imports covers only the target files: %v", err)
+			imports = nil
+		}
+	}
 	facts, err := repository.Facts(a.opts.InputPath, app, repository.Options{
 		CaptureText: a.opts.ArtifactText,
 		OutputDir:   a.opts.OutputDir,
 		CacheDir:    a.cacheRoot,
 		GraphFile:   graphFile,
+		Imports:     imports,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("repository layer: %w", err)

@@ -169,8 +169,8 @@ Made with the user in the 2026-11-19 design loop, anchored on `codeanalyzer-pyth
 - **Artifact id:** `can://<app>/artifact/<path>`, app-scoped (Python parity) [user]. The Go projector's `:Artifact` flips to `CanNode=true`.
 - **Package id:** version-less `pkg:golang/<module-path>` [user]; version lives on the dependency edge.
 - **Source text:** `--artifact-text`, on by default; `--no-artifact-text` drops it (Python and TypeScript parity) [user]. `config_keys` deferred [user].
-- **Dependencies:** every `go.mod` require; `direct=false` on `// indirect`; `kind:"runtime"`; `go.sum` supplies `locked_version` only, `go.sum`-only entries excluded [user]. `locked_in` names the `go.sum` artifact that locked it; the projector reads it, and `v2.PackageID` is the one package-id builder.
-- **`provides_imports`:** longest-prefix match against `go.mod` module paths [user].
+- **Dependencies:** every `go.mod` require; `direct=false` on `// indirect`; `kind:"runtime"`; `go.sum` supplies `locked_version` only, `go.sum`-only entries excluded [user]. `locked_in` names the `go.sum` artifact that locked it; the projector reads it, and `v2.PackageID` is the one package-id builder. A `replace` keeps the dependency's `name` and `spec`, records `replaced_by` (`<path>@<version>` or a local directory, which also adds `"replace"` to `prov`), and takes `locked_version` from the replacement, by Go's replace rule.
+- **`provides_imports`:** longest-prefix match against `go.mod` module paths [user]. A `-t` run reads every project package's imports with a light package load, so it matches a full run.
 - **Level:** L1, every level, not gated [user].
 
 ## Neo4j-projection decisions

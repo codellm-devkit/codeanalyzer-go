@@ -130,7 +130,7 @@ func (p *projector) projectRepository() {
 		)
 		declaredBy := NodeRef{Label: LabelArtifact, KeyProp: "id", Value: dep.DeclaredIn}
 		p.b.Edge(RelDeclaresDependency, declaredBy, pkgRef,
-			Props{"spec": dep.Spec, "direct": dep.Direct, "prov": dep.Prov}, dep.Kind)
+			Props{"spec": dep.Spec, "direct": dep.Direct, "prov": dep.Prov, "replaced_by": emptyToNil(dep.ReplacedBy)}, dep.Kind)
 		// The go.sum that locked it, by the id the JSON carries (#72).
 		if dep.LockedVersion != "" && dep.LockedIn != "" {
 			p.b.Edge(RelLocks, NodeRef{Label: LabelArtifact, KeyProp: "id", Value: dep.LockedIn}, pkgRef,

@@ -268,7 +268,7 @@ var Rels = []RelSpec{
 
 	// Repository layer.
 	{Type: RelHasArtifact, From: []string{LabelApplication}, To: []string{LabelArtifact}},
-	{Type: RelDeclaresDependency, From: []string{LabelArtifact}, To: []string{LabelPackage}, Props: []string{"spec", "direct", "prov"}, Discriminant: "kind"},
+	{Type: RelDeclaresDependency, From: []string{LabelArtifact}, To: []string{LabelPackage}, Props: []string{"spec", "direct", "prov", "replaced_by"}, Discriminant: "kind"},
 	{Type: RelLocks, From: []string{LabelArtifact}, To: []string{LabelPackage}, Props: []string{"version"}},
 	{Type: RelDefinesConfig, From: []string{LabelArtifact}, To: []string{LabelConfigKey}},
 	{Type: RelProvides, From: []string{LabelPackage}, To: []string{LabelExternal}},

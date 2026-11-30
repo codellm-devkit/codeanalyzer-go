@@ -14,14 +14,18 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
+	"golang.org/x/tools/go/packages"
 )
 
 // Ecosystem is the purl type used for Go modules (pkg:golang/<module-path>).
@@ -41,6 +45,10 @@ type Options struct {
 	// GraphFile is the graph.cypher that --emit neo4j writes when no OutputDir is
 	// set (in the current directory). It is skipped too.
 	GraphFile string
+	// Imports, when non-nil, are the project's import paths for provides_imports.
+	// A -t run sets it (LoadImports), because its symbol table holds only the
+	// target packages. Nil means: read them from the symbol table.
+	Imports []string
 }
 
 // outputFileNames are the files this tool writes into OutputDir.
@@ -354,8 +362,12 @@ func Facts(root string, app *schema.GoApplication, opts Options) (*schema.Reposi
 		return facts, nil
 	}
 	locked := parseGoSum(filepath.Join(root, "go.sum"))
-	imports := projectImports(app)
+	imports := opts.Imports
+	if imports == nil {
+		imports = projectImports(app)
+	}
 
+	replaces := replaceIndex(f.Replace)
 	deps := make([]schema.GoDependency, 0, len(f.Require))
 	for _, r := range f.Require {
 		dep := schema.GoDependency{
@@ -367,8 +379,20 @@ func Facts(root string, app *schema.GoApplication, opts Options) (*schema.Reposi
 			DeclaredIn: "go.mod",
 			Prov:       []string{"declared"},
 		}
-		if locked[r.Mod.Path][r.Mod.Version] {
-			dep.LockedVersion = r.Mod.Version
+		// go.sum records what the build uses: the replacement, when a replace
+		// applies (#68). A local directory has no version and no go.sum line.
+		used := r.Mod
+		if rep, ok := replaces.lookup(r.Mod); ok {
+			if rep.Version == "" {
+				dep.ReplacedBy = rep.Path
+				dep.Prov = append(dep.Prov, "replace")
+			} else {
+				dep.ReplacedBy = rep.Path + "@" + rep.Version
+			}
+			used = rep
+		}
+		if used.Version != "" && locked[used.Path][used.Version] {
+			dep.LockedVersion = used.Version
 			dep.LockedIn = "go.sum"
 			dep.Prov = append(dep.Prov, "lockfile")
 		}
@@ -378,6 +402,35 @@ func Facts(root string, app *schema.GoApplication, opts Options) (*schema.Reposi
 	assignImports(deps, imports)
 	facts.Dependencies = deps
 	return facts, nil
+}
+
+// replaceSet holds a go.mod's replace directives by module path.
+type replaceSet struct {
+	exact map[module.Version]module.Version // replace x v1 => ...
+	any   map[string]module.Version         // replace x => ...
+}
+
+func replaceIndex(rs []*modfile.Replace) replaceSet {
+	s := replaceSet{exact: map[module.Version]module.Version{}, any: map[string]module.Version{}}
+	for _, r := range rs {
+		if r.Old.Version != "" {
+			s.exact[r.Old] = r.New
+		} else {
+			s.any[r.Old.Path] = r.New
+		}
+	}
+	return s
+}
+
+// lookup returns the replacement of m, by Go's rule: a replace for m's exact
+// version wins over a version-less replace of its path. A replacement with no
+// version is a local directory.
+func (s replaceSet) lookup(m module.Version) (module.Version, bool) {
+	if r, ok := s.exact[m]; ok {
+		return r, true
+	}
+	r, ok := s.any[m.Path]
+	return r, ok
 }
 
 // parseGoSum returns, per module path and version, whether go.sum carries both
@@ -425,6 +478,33 @@ func parseGoSum(path string) map[string]map[string]bool {
 
 // projectImports is the sorted, deduplicated set of import paths the project's
 // (non-test, when the symbol table was built with --skip-tests) Go files use.
+// LoadImports returns the import paths of every package of the project at
+// root, with a light package load: names, files and imports, no types. It
+// uses the symbol table's load settings (./..., Tests: tests), so a -t run gets
+// the same provides_imports as a full run. The generated test-main packages
+// (*.test) are not project code and are left out.
+func LoadImports(root string, tests bool) ([]string, error) {
+	cfg := &packages.Config{
+		Mode:  packages.NeedName | packages.NeedFiles | packages.NeedImports,
+		Dir:   root,
+		Tests: tests,
+	}
+	pkgs, err := packages.Load(cfg, "./...")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, p := range pkgs {
+		if strings.HasSuffix(p.ID, ".test") {
+			continue
+		}
+		for imp := range p.Imports {
+			seen[imp] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen)), nil
+}
+
 func projectImports(app *schema.GoApplication) []string {
 	seen := map[string]bool{}
 	for _, f := range app.SymbolTable {
