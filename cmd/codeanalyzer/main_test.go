@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -909,5 +910,61 @@ func TestRootCmd_EmitNeo4jTwiceInProjectIsStable(t *testing.T) {
 	}
 	if snapshots[0] != snapshots[1] {
 		t.Error("two runs on an unchanged project wrote different snapshots")
+	}
+}
+
+// TestRootCmd_TargetFilesKeepFullProvidesImports (#71): under -t the symbol
+// table holds only the target packages, but provides_imports must be the same
+// as on a full run. The library is a local module (replace => ./lib), so the
+// package load needs no network.
+func TestRootCmd_TargetFilesKeepFullProvidesImports(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"go.mod":      "module example.com/app\n\ngo 1.25.0\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ./lib\n",
+		"cmd/main.go": "package main\n\nimport \"example.com/lib/a\"\n\nfunc main() { a.A() }\n",
+		"pkg/p.go":    "package pkg\n\nimport \"example.com/lib/b\"\n\nfunc P() { b.B() }\n",
+		"lib/go.mod":  "module example.com/lib\n\ngo 1.25.0\n",
+		"lib/a/a.go":  "package a\n\nfunc A() {}\n",
+		"lib/b/b.go":  "package b\n\nfunc B() {}\n",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provides := func(t *testing.T, flags ...string) []string {
+		t.Helper()
+		out, _, err := runCmd(append([]string{"--input", dir, "--cache-dir", t.TempDir()}, flags...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", flags, err)
+		}
+		var doc struct {
+			Application struct {
+				Dependencies []struct {
+					Name            string   `json:"name"`
+					ProvidesImports []string `json:"provides_imports"`
+				} `json:"dependencies"`
+			} `json:"application"`
+		}
+		if err := json.Unmarshal([]byte(out), &doc); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range doc.Application.Dependencies {
+			if d.Name == "example.com/lib" {
+				return d.ProvidesImports
+			}
+		}
+		t.Fatalf("%v: no example.com/lib dependency", flags)
+		return nil
+	}
+	full := provides(t)
+	if want := []string{"example.com/lib/a", "example.com/lib/b"}; !slices.Equal(full, want) {
+		t.Fatalf("full run: provides_imports %v, want %v", full, want)
+	}
+	if got := provides(t, "-t", "cmd/main.go"); !slices.Equal(got, full) {
+		t.Errorf("-t cmd/main.go: provides_imports %v, want the full run's %v", got, full)
 	}
 }
