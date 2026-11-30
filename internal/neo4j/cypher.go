@@ -171,7 +171,11 @@ func writeNodeChunk(b scriptWriter, chunk []NodeRow) {
 		if i == len(chunk)-1 {
 			sep = ""
 		}
-		fmt.Fprintf(b, "  {k: %s, p: %s}%s\n", cypherString(n.Value), cypherMap(n.Props), sep)
+		put(b, "  {k: ")
+		writeCypherString(b, n.Value)
+		put(b, ", p: ")
+		writeCypherMap(b, n.Props)
+		put(b, "}"+sep+"\n")
 	}
 	put(b, "] AS row\n")
 	fmt.Fprintf(b, "MERGE (n:%s {%s: row.k})\n", mergeLabel, keyProp)
