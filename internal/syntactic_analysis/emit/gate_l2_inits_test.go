@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 // Repeated `<pkg>.init` gate. Go allows a func init() in every file of a
 // package, and all of them share the signature "<pkg>.init". The resolver must
@@ -14,15 +14,15 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
 
 // buildDataflowL2Fresh runs an independent L2 analysis of testdata/dataflow
 // (new symbol table, resolver and externals), so map order varies per call.
-func buildDataflowL2Fresh(t *testing.T) *v2.Analysis {
+func buildDataflowL2Fresh(t *testing.T) *schema.Analysis {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
 	dir, err := filepath.Abs(filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "testdata", "dataflow"))
@@ -36,7 +36,7 @@ func buildDataflowL2Fresh(t *testing.T) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	return Emit(app, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
 }
 
@@ -46,7 +46,7 @@ func TestGateL2_EveryInitKeepsItsEdges(t *testing.T) {
 	out := buildDataflowL2Fresh(t)
 	const initSig = "example.com/dataflow/inits.init"
 	setup := functionByName(t, mustModule(t, out, "inits/a.go"), "setup").ID
-	getenv := v2.ExternalID(out.Application.ID, "os", "Getenv")
+	getenv := schema.ExternalID(out.Application.ID, "os", "Getenv")
 
 	has := map[[2]string]bool{}
 	for _, e := range out.Application.CallGraph {

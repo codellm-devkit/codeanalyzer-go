@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import (
 	"bytes"
@@ -14,12 +14,12 @@ import (
 	"strings"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 )
 
-// Emit transforms the v1 GoApplication into the v2 Analysis payload. identity is
+// Emit transforms the model's GoApplication into the Analysis payload. identity is
 // the application anchor (--app-name); projectDir is the absolute input root,
 // used to read each module's source for span slicing. maxLevel records how
 // deeply the tree was populated (1 = symbol table, 2 = + call_graph, 3 = +
@@ -31,13 +31,13 @@ import (
 // sdg.Run's result, nil below L4 (and ignored there); see emit_l4.go for how
 // it merges into the tree and mints every L4 id.
 //
-// This is a pure re-serialization: every fact comes from the v1 model and the
+// This is a pure re-serialization: every fact comes from the model and the
 // L3/L4 side tables, except span byte offsets, which are derived from source
 // via lineIndex.
-func Emit(app *schema.GoApplication, identity v2.Identity, projectDir string, maxLevel int, analyzerVersion string, kLimit int, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result) *v2.Analysis {
+func Emit(app *model.GoApplication, identity schema.Identity, projectDir string, maxLevel int, analyzerVersion string, kLimit int, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result) *schema.Analysis {
 	e := newEmitter(app, identity, projectDir, maxLevel, l3, l4)
 	out := e.envelope(app, maxLevel, analyzerVersion, kLimit)
-	out.Application.SymbolTable = make(map[string]v2.Module, len(app.SymbolTable))
+	out.Application.SymbolTable = make(map[string]schema.Module, len(app.SymbolTable))
 	for _, relPath := range sortedFileKeys(app.SymbolTable) {
 		out.Application.SymbolTable[relPath] = e.module(relPath, app.SymbolTable[relPath])
 	}
@@ -54,10 +54,10 @@ func Emit(app *schema.GoApplication, identity v2.Identity, projectDir string, ma
 // memory is the envelope plus the largest module, not the document. The L4
 // param edges follow the modules (they need every callable's id) and are
 // minted and written one at a time.
-func EmitTo(w io.Writer, app *schema.GoApplication, identity v2.Identity, projectDir string, maxLevel int, analyzerVersion string, kLimit int, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result) error {
+func EmitTo(w io.Writer, app *model.GoApplication, identity schema.Identity, projectDir string, maxLevel int, analyzerVersion string, kLimit int, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result) error {
 	e := newEmitter(app, identity, projectDir, maxLevel, l3, l4)
 	out := e.envelope(app, maxLevel, analyzerVersion, kLimit)
-	return encode(w, out, func(yield func(string, v2.Module) bool) {
+	return encode(w, out, func(yield func(string, schema.Module) bool) {
 		for _, relPath := range sortedFileKeys(app.SymbolTable) {
 			if !yield(relPath, e.module(relPath, app.SymbolTable[relPath])) {
 				return
@@ -67,11 +67,11 @@ func EmitTo(w io.Writer, app *schema.GoApplication, identity v2.Identity, projec
 }
 
 // collectEdges is seq as a slice, nil when empty (omitempty).
-func collectEdges(seq iter.Seq[v2.ParamEdge]) []v2.ParamEdge {
+func collectEdges(seq iter.Seq[schema.ParamEdge]) []schema.ParamEdge {
 	if seq == nil {
 		return nil
 	}
-	var out []v2.ParamEdge
+	var out []schema.ParamEdge
 	for e := range seq {
 		out = append(out, e)
 	}
@@ -81,7 +81,7 @@ func collectEdges(seq iter.Seq[v2.ParamEdge]) []v2.ParamEdge {
 // Encode writes a to w as the exact bytes json.Marshal(a) produces (no
 // trailing newline), streaming symbol_table one module at a time so the whole
 // document never exists as one []byte.
-func Encode(w io.Writer, a *v2.Analysis) error {
+func Encode(w io.Writer, a *schema.Analysis) error {
 	st := a.Application.SymbolTable
 	if st == nil { // json.Marshal writes null; nothing to stream
 		data, err := json.Marshal(a)
@@ -98,7 +98,7 @@ func Encode(w io.Writer, a *v2.Analysis) error {
 	sort.Strings(keys)
 	env := *a
 	env.Application.SymbolTable = nil
-	return encode(w, &env, func(yield func(string, v2.Module) bool) {
+	return encode(w, &env, func(yield func(string, schema.Module) bool) {
 		for _, k := range keys {
 			if !yield(k, st[k]) {
 				return
@@ -130,15 +130,15 @@ const symbolTableHole = `"symbol_table":{}`
 // degraded closes the envelope (its last field), as json.Marshal orders
 // them. Keys are marshalled as JSON strings, which is how encoding/json
 // writes a string map key (same escaping).
-func encode(w io.Writer, env *v2.Analysis, modules iter.Seq2[string, v2.Module], late func() lateFields) error {
+func encode(w io.Writer, env *schema.Analysis, modules iter.Seq2[string, schema.Module], late func() lateFields) error {
 	shell := *env
-	shell.Application.SymbolTable = map[string]v2.Module{}
+	shell.Application.SymbolTable = map[string]schema.Module{}
 	shell.Application.ParamIn, shell.Application.ParamOut, shell.Degraded = nil, nil, nil
 	// The artifacts follow symbol_table; they are written one at a time, each
 	// source streamed, in place of a stand-in (writeWithArtifacts).
 	arts := env.Application.Artifacts
 	if len(arts) > 0 {
-		shell.Application.Artifacts = map[string]v2.Artifact{artifactsHoleKey: {}}
+		shell.Application.Artifacts = map[string]schema.Artifact{artifactsHoleKey: {}}
 	}
 	data, err := json.Marshal(&shell)
 	if err != nil {
@@ -146,12 +146,12 @@ func encode(w io.Writer, env *v2.Analysis, modules iter.Seq2[string, v2.Module],
 	}
 	i := bytes.Index(data, []byte(symbolTableHole))
 	if i < 0 {
-		return fmt.Errorf("v2emit: no %s in the envelope", symbolTableHole)
+		return fmt.Errorf("emit: no %s in the envelope", symbolTableHole)
 	}
 	// With param_in, param_out and degraded omitted, the shell ends with the
 	// application's closing '}' and then the envelope's.
 	if !bytes.HasSuffix(data, []byte("}}")) {
-		return fmt.Errorf("v2emit: the envelope does not end with the application")
+		return fmt.Errorf("emit: the envelope does not end with the application")
 	}
 	split := i + len(symbolTableHole) - 1 // at the closing '}'
 	if _, err := w.Write(data[:split]); err != nil {
@@ -193,7 +193,7 @@ func encode(w io.Writer, env *v2.Analysis, modules iter.Seq2[string, v2.Module],
 	return err
 }
 
-func writeEntry(w io.Writer, key string, m v2.Module, first bool) error {
+func writeEntry(w io.Writer, key string, m schema.Module, first bool) error {
 	k, err := json.Marshal(key)
 	if err != nil {
 		return err
@@ -217,8 +217,8 @@ func writeEntry(w io.Writer, key string, m v2.Module, first bool) error {
 
 // emitter is the per-run state Emit and EmitTo share.
 //
-// The signature→can:// id index (idx) translates v1 identity (signature
-// strings) into v2 node ids. It is what the L2 refinement uses to backfill
+// The signature→can:// id index (idx) translates the model's identity (signature
+// strings) into node ids. It is what the L2 refinement uses to backfill
 // body callees and to map call_graph edge endpoints onto real callable ids.
 //
 // srcs holds one lineIndex per source file, read once and shared. A method
@@ -227,7 +227,7 @@ func writeEntry(w io.Writer, key string, m v2.Module, first bool) error {
 // Schema decisions → callable.source_file); the cache lets emitCallable reach
 // any file's index without re-reading it per callable.
 type emitter struct {
-	identity v2.Identity
+	identity schema.Identity
 	appID    string
 	idx      sigIndex
 	srcs     *sourceCache
@@ -235,7 +235,7 @@ type emitter struct {
 	sdg      *l4Overlay // nil below L4
 }
 
-func newEmitter(app *schema.GoApplication, identity v2.Identity, projectDir string, maxLevel int, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result) *emitter {
+func newEmitter(app *model.GoApplication, identity schema.Identity, projectDir string, maxLevel int, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result) *emitter {
 	appID := identity.ApplicationID
 	idx := buildSigIndex(appID, app.SymbolTable)
 	idx.externals = externalIDs(appID, app.Externals)
@@ -247,13 +247,13 @@ func newEmitter(app *schema.GoApplication, identity v2.Identity, projectDir stri
 
 // envelope is the payload without its symbol_table (nil): the manifest, the
 // call graph and the external symbols.
-func (e *emitter) envelope(app *schema.GoApplication, maxLevel int, analyzerVersion string, kLimit int) *v2.Analysis {
-	out := &v2.Analysis{
-		IdentityVersion: 2, SchemaVersion: v2.SchemaVersion,
-		Language: v2.Language,
+func (e *emitter) envelope(app *model.GoApplication, maxLevel int, analyzerVersion string, kLimit int) *schema.Analysis {
+	out := &schema.Analysis{
+		IdentityVersion: 2, SchemaVersion: schema.SchemaVersion,
+		Language: schema.Language,
 		MaxLevel: maxLevel,
-		Analyzer: v2.AnalyzerTag{Name: "codeanalyzer-go", Version: analyzerVersion},
-		Application: v2.Application{
+		Analyzer: schema.AnalyzerTag{Name: "codeanalyzer-go", Version: analyzerVersion},
+		Application: schema.Application{
 			IdentityVersion: 2, ApplicationName: e.identity.ApplicationName, Name: e.identity.ApplicationName,
 			IdentityNamespace: e.identity.Namespace, ID: e.appID,
 			Kind:      "application",
@@ -268,24 +268,24 @@ func (e *emitter) envelope(app *schema.GoApplication, maxLevel int, analyzerVers
 	return out
 }
 
-func (e *emitter) module(relPath string, file schema.GoFile) v2.Module {
+func (e *emitter) module(relPath string, file model.GoFile) schema.Module {
 	return emitModule(e.appID, relPath, file, e.idx, e.srcs, e.flow, e.sdg)
 }
 
-// emitModule builds a v2 module from a v1 GoFile, reading the file's source so
+// emitModule builds a module from a model GoFile, reading the file's source so
 // spans can slice off it. A file that cannot be read still emits its structure
 // (with empty source and zeroed byte spans) rather than dropping the module.
 //
 // modRel is this module's own file path (a symbol_table key). It is threaded to
 // callables so a method declared in another file can be detected and given a
 // span against its own source plus a source_file pointer.
-func emitModule(appID, modRel string, file schema.GoFile, idx sigIndex, srcs *sourceCache, flow l3Overlay, l4 *l4Overlay) v2.Module {
+func emitModule(appID, modRel string, file model.GoFile, idx sigIndex, srcs *sourceCache, flow l3Overlay, l4 *l4Overlay) schema.Module {
 	li := srcs.index(modRel)
 	source := li.source
-	modID := v2.ModuleID(appID, modRel)
+	modID := schema.ModuleID(appID, modRel)
 
 	msp := wholeFileSpan(li, source)
-	mod := v2.Module{
+	mod := schema.Module{
 		ID:        modID,
 		Kind:      "module",
 		Span:      msp,
@@ -294,8 +294,8 @@ func emitModule(appID, modRel string, file schema.GoFile, idx sigIndex, srcs *so
 		Package:   file.PackageName,
 		Source:    source,
 		Imports:   emitImports(li, file.Imports),
-		Types:     make(map[string]v2.Type, len(file.Types)),
-		Functions: make(map[string]v2.Callable, len(file.Functions)),
+		Types:     make(map[string]schema.Type, len(file.Types)),
+		Functions: make(map[string]schema.Callable, len(file.Functions)),
 	}
 	if file.ContentHash != nil {
 		mod.ContentHash = *file.ContentHash
@@ -310,15 +310,15 @@ func emitModule(appID, modRel string, file schema.GoFile, idx sigIndex, srcs *so
 	return mod
 }
 
-// emitType maps a v1 GoType to a v2 type node, collapsing is_interface into the
+// emitType maps a model GoType to a type node, collapsing is_interface into the
 // kind and splitting embedding (base_types) from computed satisfaction. Methods
 // resolve into the type's callables{}. modRel is the module the type lives in;
 // its methods may be declared in other files (handled in emitCallable).
-func emitType(appID, modRel string, t schema.GoType, idx sigIndex, srcs *sourceCache, flow l3Overlay, l4 *l4Overlay) v2.Type {
+func emitType(appID, modRel string, t model.GoType, idx sigIndex, srcs *sourceCache, flow l3Overlay, l4 *l4Overlay) schema.Type {
 	li := srcs.index(modRel)
-	typeID := v2.TypeID(v2.ModuleID(appID, modRel), t.Signature)
+	typeID := schema.TypeID(schema.ModuleID(appID, modRel), t.Signature)
 	tsp := lineSpan(li, t.StartLine, t.EndLine)
-	out := v2.Type{
+	out := schema.Type{
 		ID:        typeID,
 		Kind:      typeKind(t),
 		Signature: t.Signature,
@@ -326,13 +326,13 @@ func emitType(appID, modRel string, t schema.GoType, idx sigIndex, srcs *sourceC
 		StartLine: tsp.Start[0],
 		EndLine:   tsp.End[0],
 		BaseTypes: nonEmpty(t.BaseTypes),
-		Callables: make(map[string]v2.Callable, len(t.Methods)),
+		Callables: make(map[string]schema.Callable, len(t.Methods)),
 	}
 	if len(t.Fields) > 0 {
-		out.Fields = make(map[string]v2.Field, len(t.Fields))
+		out.Fields = make(map[string]schema.Field, len(t.Fields))
 		for _, f := range t.Fields {
 			fsp := lineSpan(li, f.StartLine, f.EndLine)
-			out.Fields[f.Name] = v2.Field{
+			out.Fields[f.Name] = schema.Field{
 				ID:        typeID + "/" + f.Name,
 				Kind:      "field",
 				Type:      f.Type,
@@ -348,7 +348,7 @@ func emitType(appID, modRel string, t schema.GoType, idx sigIndex, srcs *sourceC
 	return out
 }
 
-// emitCallable maps a v1 GoCallable to a v2 callable node, including its body
+// emitCallable maps a model GoCallable to a callable node, including its body
 // (call nodes) and nested closures.
 //
 // modRel is the CONTAINING module's path: the module this callable nests
@@ -356,7 +356,7 @@ func emitType(appID, modRel string, t schema.GoType, idx sigIndex, srcs *sourceC
 // module its outermost enclosing callable nests under). declRel and declLI are
 // the file the callable's positions are relative to and its lineIndex: the
 // nesting file for a top-level callable, the enclosing callable's declaring
-// file for a closure (Go has no cross-file closures; a v1 closure's Path is
+// file for a closure (Go has no cross-file closures; a model closure's Path is
 // that same file). A callable's own c.Path, when set, is its declaring file.
 //
 // When the declaring file differs from the containing module — a method whose
@@ -373,8 +373,8 @@ func emitType(appID, modRel string, t schema.GoType, idx sigIndex, srcs *sourceC
 //
 // At L4 the same key finds the callable's SDG overlay (emit_l4.go), applied
 // after the L3 one, and records the callable's id for the param edges.
-func emitCallable(parentID, modRel, declRel string, declLI *lineIndex, c schema.GoCallable, idx sigIndex, srcs *sourceCache, flow l3Overlay, l4 *l4Overlay) v2.Callable {
-	callID := v2.CallableID(parentID, c.Signature)
+func emitCallable(parentID, modRel, declRel string, declLI *lineIndex, c model.GoCallable, idx sigIndex, srcs *sourceCache, flow l3Overlay, l4 *l4Overlay) schema.Callable {
+	callID := schema.CallableID(parentID, c.Signature)
 
 	// Resolve the file this callable's positions are relative to.
 	li := declLI
@@ -388,7 +388,7 @@ func emitCallable(parentID, modRel, declRel string, declLI *lineIndex, c schema.
 	}
 
 	csp := lineSpan(li, c.StartLine, c.EndLine)
-	out := v2.Callable{
+	out := schema.Callable{
 		ID:         callID,
 		Kind:       callableKind(c),
 		Span:       csp,
@@ -407,7 +407,7 @@ func emitCallable(parentID, modRel, declRel string, declLI *lineIndex, c schema.
 		out.Metrics = map[string]int{"cyclomatic": c.CyclomaticComplexity}
 	}
 	if len(c.InnerCallables) > 0 {
-		out.Callables = make(map[string]v2.Callable, len(c.InnerCallables))
+		out.Callables = make(map[string]schema.Callable, len(c.InnerCallables))
 		// Closures nest in the same containing module and are declared in the
 		// same file as their enclosing callable.
 		for sig, inner := range c.InnerCallables {
@@ -422,25 +422,25 @@ func emitCallable(parentID, modRel, declRel string, declLI *lineIndex, c schema.
 
 // emitBody builds the body map: one `call` node per call site, keyed by its
 // line:col local id, carrying the sanctioned callee null->id refinement slot.
-// Every node carries its global id, v2.GlobalOrdinal(callable id, key), from L1
+// Every node carries its global id, schema.GlobalOrdinal(callable id, key), from L1
 // on (R15; Python parity: codeanalyzer-python stamps body ids at L1).
 //
 // callee resolution:
-//   - L1: the v1 site has no backfilled signature, so callee stays null.
+//   - L1: the model's site has no backfilled signature, so callee stays null.
 //   - L2: the resolver backfilled the site's callee signature. When that
 //     signature names an in-tree callable, callee becomes its can:// id; when
 //     it names a library callee, callee becomes its @external id (a key of
 //     application.external_symbols); otherwise (conversions, builtins, calls
 //     through function values) callee stays null.
-func emitBody(callableID string, li *lineIndex, sites []schema.GoCallsite, idx sigIndex) map[string]v2.BodyNode {
+func emitBody(callableID string, li *lineIndex, sites []model.GoCallsite, idx sigIndex) map[string]schema.BodyNode {
 	keys := callBodyKeys(sites)
-	body := make(map[string]v2.BodyNode, len(sites))
+	body := make(map[string]schema.BodyNode, len(sites))
 	for i, cs := range sites {
 		local := keys[i]
 		bsp := colSpan(li, cs.StartLine, cs.StartColumn, cs.EndLine, cs.EndColumn)
-		body[local] = v2.BodyNode{
+		body[local] = schema.BodyNode{
 			Kind:        "call",
-			ID:          v2.GlobalOrdinal(callableID, local),
+			ID:          schema.GlobalOrdinal(callableID, local),
 			Span:        bsp,
 			StartLine:   bsp.Start[0],
 			EndLine:     bsp.End[0],
@@ -453,20 +453,20 @@ func emitBody(callableID string, li *lineIndex, sites []schema.GoCallsite, idx s
 }
 
 // callBodyKeys maps each call site to its body-map key. It is a thin wrapper:
-// the co-positioned-call keying (l:c, l:c/2, …) lives in v2.CallBodyKeys so the
+// the co-positioned-call keying (l:c, l:c/2, …) lives in schema.CallBodyKeys so the
 // L3 body builder shares it.
-func callBodyKeys(sites []schema.GoCallsite) []string {
+func callBodyKeys(sites []model.GoCallsite) []string {
 	pos := make([][2]int, len(sites))
 	for i, cs := range sites {
 		pos[i] = [2]int{cs.StartLine, cs.StartColumn}
 	}
-	return v2.CallBodyKeys(pos)
+	return schema.CallBodyKeys(pos)
 }
 
-// calleeID translates a v1 backfilled callee signature into the v2 can:// id
+// calleeID translates a backfilled callee signature into the can:// id
 // refinement slot: nil (JSON null) when unresolved, a pointer to the in-tree
 // callable id or the library callee's @external id when resolved. Never returns
-// the raw v1 signature — a call node's callee is always a node id or null.
+// the raw signature — a call node's callee is always a node id or null.
 func calleeID(sig *string, idx sigIndex) *string {
 	if sig == nil {
 		return nil
@@ -482,20 +482,20 @@ func calleeID(sig *string, idx sigIndex) *string {
 //
 // The result is the single source of external ids: the call-edge index and
 // external_symbols both read it, so an edge and its symbol always agree. Ids
-// that collide are made distinct (v2.DisambiguateExternalIDs).
-func externalIDs(appID string, externals map[string]schema.GoExternalCallee) map[string]string {
+// that collide are made distinct (schema.DisambiguateExternalIDs).
+func externalIDs(appID string, externals map[string]model.GoExternalCallee) map[string]string {
 	plain := make(map[string]string, len(externals))
 	for fullSig, ext := range externals {
-		plain[fullSig] = v2.ExternalID(appID, ext.ImportPath, ext.Sig)
+		plain[fullSig] = schema.ExternalID(appID, ext.ImportPath, ext.Sig)
 	}
-	return v2.DisambiguateExternalIDs(plain)
+	return schema.DisambiguateExternalIDs(plain)
 }
 
 // emitExternalSymbols builds application.external_symbols, keyed by @external
 // id. Nil (omitted from JSON) when no library callee was recorded. At L4
 // standIns (by full callee signature) gives each stand-in its body: its
-// formal vertices, id v2.GlobalOrdinal(external id, key).
-func emitExternalSymbols(externals map[string]schema.GoExternalCallee, ids map[string]string, standIns map[string][]sdg.Vertex) map[string]v2.ExternalSymbol {
+// formal vertices, id schema.GlobalOrdinal(external id, key).
+func emitExternalSymbols(externals map[string]model.GoExternalCallee, ids map[string]string, standIns map[string][]sdg.Vertex) map[string]schema.ExternalSymbol {
 	for _, sig := range slices.Sorted(maps.Keys(standIns)) {
 		if _, ok := externals[sig]; !ok {
 			warnf("L4 emit: stand-in %s is not an external symbol; its body is dropped", sig)
@@ -504,22 +504,22 @@ func emitExternalSymbols(externals map[string]schema.GoExternalCallee, ids map[s
 	if len(externals) == 0 {
 		return nil
 	}
-	out := make(map[string]v2.ExternalSymbol, len(externals))
+	out := make(map[string]schema.ExternalSymbol, len(externals))
 	for fullSig, ext := range externals {
 		id := ids[fullSig]
-		params := make([]v2.ExternalParameter, 0, len(ext.Params))
+		params := make([]schema.ExternalParameter, 0, len(ext.Params))
 		for _, p := range ext.Params {
-			params = append(params, v2.ExternalParameter{Name: p.Name, Type: p.Type, IsVariadic: p.IsVariadic})
+			params = append(params, schema.ExternalParameter{Name: p.Name, Type: p.Type, IsVariadic: p.IsVariadic})
 		}
-		sym := v2.ExternalSymbol{
+		sym := schema.ExternalSymbol{
 			ID: id, Kind: "external", Name: ext.Name, Module: ext.ImportPath,
 			Signature: ext.Sig, Parameters: params, ReturnType: ext.ReturnType,
 		}
 		if ext.Receiver != nil {
-			sym.Receiver = &v2.ExternalParameter{Name: ext.Receiver.Name, Type: ext.Receiver.Type}
+			sym.Receiver = &schema.ExternalParameter{Name: ext.Receiver.Name, Type: ext.Receiver.Type}
 		}
 		if vs := standIns[fullSig]; len(vs) > 0 {
-			sym.Body = make(map[string]v2.BodyNode, len(vs))
+			sym.Body = make(map[string]schema.BodyNode, len(vs))
 			for _, v := range vs {
 				sym.Body[v.Key] = vertexNode(id, v)
 			}
@@ -529,11 +529,11 @@ func emitExternalSymbols(externals map[string]schema.GoExternalCallee, ids map[s
 	return out
 }
 
-func emitParams(li *lineIndex, params []schema.GoParameter) []v2.Parameter {
-	out := make([]v2.Parameter, 0, len(params))
+func emitParams(li *lineIndex, params []model.GoParameter) []schema.Parameter {
+	out := make([]schema.Parameter, 0, len(params))
 	for _, p := range params {
 		psp := lineSpan(li, p.StartLine, p.EndLine)
-		out = append(out, v2.Parameter{
+		out = append(out, schema.Parameter{
 			Name:       p.Name,
 			Type:       p.Type,
 			Span:       psp,
@@ -545,11 +545,11 @@ func emitParams(li *lineIndex, params []schema.GoParameter) []v2.Parameter {
 	return out
 }
 
-func emitImports(li *lineIndex, imports []schema.GoImport) []v2.Import {
-	out := make([]v2.Import, 0, len(imports))
+func emitImports(li *lineIndex, imports []model.GoImport) []schema.Import {
+	out := make([]schema.Import, 0, len(imports))
 	for _, imp := range imports {
 		isp := lineSpan(li, imp.StartLine, imp.EndLine)
-		out = append(out, v2.Import{
+		out = append(out, schema.Import{
 			Name:      packageBase(imp.Module),
 			Path:      imp.Module,
 			Alias:     imp.Alias,
@@ -561,14 +561,14 @@ func emitImports(li *lineIndex, imports []schema.GoImport) []v2.Import {
 	return out
 }
 
-// emitCallGraph maps v1 identity-only edges to the v2 {src,dst,prov,weight}
+// emitCallGraph maps the model's identity-only edges to {src,dst,prov,weight}
 // shape: the source/target/provenance rename, PLUS the endpoint translation from
-// v1 signatures to can:// ids. A dst may be an in-tree callable or a library
+// signatures to can:// ids. A dst may be an in-tree callable or a library
 // callee's @external id (a key of external_symbols). An edge whose src or dst
 // does not resolve is dropped rather than emitted with a dangling endpoint —
 // the L2 gate requires every endpoint to be a real node id.
-func emitCallGraph(edges []schema.GoCallEdge, idx sigIndex) []v2.Edge {
-	out := make([]v2.Edge, 0, len(edges))
+func emitCallGraph(edges []model.GoCallEdge, idx sigIndex) []schema.Edge {
+	out := make([]schema.Edge, 0, len(edges))
 	for _, e := range edges {
 		// Resolve the source by (signature, declaring file): a package-level
 		// init signature repeats once per file in a package, so the file is
@@ -585,7 +585,7 @@ func emitCallGraph(edges []schema.GoCallEdge, idx sigIndex) []v2.Edge {
 		if !srcOK || !dstOK {
 			continue
 		}
-		out = append(out, v2.Edge{
+		out = append(out, schema.Edge{
 			Src:    src,
 			Dst:    dst,
 			Prov:   nonEmpty(e.Provenance),
@@ -619,10 +619,10 @@ func emitCallGraph(edges []schema.GoCallEdge, idx sigIndex) []v2.Edge {
 
 // ─── kind mapping ────────────────────────────────────────────────────────────
 
-// typeKind reports the v2 kind (struct | interface | alias | defined), recorded
+// typeKind reports the kind (struct | interface | alias | defined), recorded
 // by the symbol-table builder from the type declaration. The IsInterface
-// fallback covers hand-built v1 types that carry no TypeKind.
-func typeKind(t schema.GoType) string {
+// fallback covers hand-built model types that carry no TypeKind.
+func typeKind(t model.GoType) string {
 	if t.TypeKind != "" {
 		return t.TypeKind
 	}
@@ -633,7 +633,7 @@ func typeKind(t schema.GoType) string {
 }
 
 // callableKind classifies a callable: a non-empty receiver type marks a method.
-func callableKind(c schema.GoCallable) string {
+func callableKind(c model.GoCallable) string {
 	if c.ReceiverType != "" {
 		return "method"
 	}
@@ -654,30 +654,30 @@ func errorChannel(returnTypes []string) []string {
 // ─── span construction ─────────────────────────────────────────────────────────
 
 // wholeFileSpan is the module node's span: the entire file.
-func wholeFileSpan(li *lineIndex, source string) v2.Span {
+func wholeFileSpan(li *lineIndex, source string) schema.Span {
 	lastLine := len(li.lineStart)
 	if lastLine == 0 {
 		lastLine = 1
 	}
-	return v2.NewSpan(1, 1, lastLine, li.lineLen(lastLine)+1, 0, len(source))
+	return schema.NewSpan(1, 1, lastLine, li.lineLen(lastLine)+1, 0, len(source))
 }
 
-// lineSpan builds a span from a line-only v1 position: start at column 1, end at
+// lineSpan builds a span from a line-only model position: start at column 1, end at
 // the last line's end. Byte offsets bound the whole line range.
-func lineSpan(li *lineIndex, startLine, endLine int) v2.Span {
+func lineSpan(li *lineIndex, startLine, endLine int) schema.Span {
 	if endLine < startLine {
 		endLine = startLine
 	}
 	endCol := li.lineLen(endLine) + 1
-	return v2.NewSpan(
+	return schema.NewSpan(
 		startLine, 1, endLine, endCol,
 		li.offset(startLine, 1), li.lineEndOffset(endLine),
 	)
 }
 
-// colSpan builds a span from a v1 position that carries columns (call sites).
-func colSpan(li *lineIndex, startLine, startCol, endLine, endCol int) v2.Span {
-	return v2.NewSpan(
+// colSpan builds a span from a model position that carries columns (call sites).
+func colSpan(li *lineIndex, startLine, startCol, endLine, endCol int) schema.Span {
+	return schema.NewSpan(
 		startLine, startCol, endLine, endCol,
 		li.offset(startLine, startCol), li.offset(endLine, endCol),
 	)
@@ -719,7 +719,7 @@ func (c *sourceCache) index(relPath string) *lineIndex {
 	return li
 }
 
-func sortedFileKeys(m map[string]schema.GoFile) []string {
+func sortedFileKeys(m map[string]model.GoFile) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

@@ -1,8 +1,8 @@
-package v2emit
+package emit
 
-// Determinism gate for the v2 emitter.
+// Determinism gate for the emitter.
 //
-// release-gates.md requires v2 output to be byte-identical across runs and
+// release-gates.md requires the output to be byte-identical across runs and
 // across -j values. The symbol-table tree is already order-stable (modules
 // iterated via sortedFileKeys), but the call_graph edge list is assembled by
 // ranging a Go map in CallGraphBuilder.Build — random iteration order — and
@@ -22,8 +22,8 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
@@ -40,7 +40,7 @@ func TestDeterminism_CallGraphStableAcrossEmits(t *testing.T) {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges}
 
 	// Emit twice from the SAME model. If the edge order is derived from the
 	// edges slice without a stable sort, repeated marshals still match (same
@@ -50,11 +50,11 @@ func TestDeterminism_CallGraphStableAcrossEmits(t *testing.T) {
 
 	// Reverse the input edge order and re-emit: a correct emitter sorts, so the
 	// serialized call_graph must be unchanged.
-	rev := make([]schema.GoCallEdge, len(edges))
+	rev := make([]model.GoCallEdge, len(edges))
 	for i, e := range edges {
 		rev[len(edges)-1-i] = e
 	}
-	appRev := &schema.GoApplication{SymbolTable: st, CallGraph: rev}
+	appRev := &model.GoApplication{SymbolTable: st, CallGraph: rev}
 	second := mustMarshalCallGraph(t, Emit(appRev, testIdentity("multipackage"), dir, 2, "det-test", 0, nil, nil))
 
 	if first != second {
@@ -62,7 +62,7 @@ func TestDeterminism_CallGraphStableAcrossEmits(t *testing.T) {
 	}
 }
 
-func mustMarshalCallGraph(t *testing.T, out *v2.Analysis) string {
+func mustMarshalCallGraph(t *testing.T, out *schema.Analysis) string {
 	t.Helper()
 	type cgOnly struct {
 		Application struct {
@@ -97,8 +97,8 @@ func TestEncode_ByteIdenticalToMarshal(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: symbol table build failed: %v", name, err)
 		}
-		apps := map[int]*schema.GoApplication{1: {SymbolTable: st, CallGraph: []schema.GoCallEdge{}}}
-		check := func(level int, app *schema.GoApplication, l3 map[dataflow.L3Key]dataflow.Result) {
+		apps := map[int]*model.GoApplication{1: {SymbolTable: st, CallGraph: []model.GoCallEdge{}}}
+		check := func(level int, app *model.GoApplication, l3 map[dataflow.L3Key]dataflow.Result) {
 			t.Run(fmt.Sprintf("%s/a%d", name, level), func(t *testing.T) {
 				tree := Emit(app, testIdentity(name), dir, level, "enc-test", 3, l3, nil)
 				want, err := json.Marshal(tree)
@@ -124,7 +124,7 @@ func TestEncode_ByteIdenticalToMarshal(t *testing.T) {
 		check(1, apps[1], nil)
 		cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 		edges := cg.Build(st)
-		app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+		app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 		check(2, app, nil)
 		check(3, app, dataflow.Run(b.Fset(), b.L3Units(st), 3, 4))
 	}
@@ -144,28 +144,28 @@ func firstDiff(a, b []byte) int {
 // external body) go through the streaming writer's envelope split unchanged.
 func TestEncode_L4EnvelopeFieldsByteIdentical(t *testing.T) {
 	call := "x"
-	a := &v2.Analysis{
-		SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 4, KLimit: 3,
-		Analyzer: v2.AnalyzerTag{Name: "codeanalyzer-go", Version: "t"},
-		Degraded: []v2.Degraded{{Code: "ssa_build", Detail: `has "symbol_table":{} & <x>`, Packages: []string{"p"}, Callables: []string{"c"}}},
-		Application: v2.Application{
+	a := &schema.Analysis{
+		SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 4, KLimit: 3,
+		Analyzer: schema.AnalyzerTag{Name: "codeanalyzer-go", Version: "t"},
+		Degraded: []schema.Degraded{{Code: "ssa_build", Detail: `has "symbol_table":{} & <x>`, Packages: []string{"p"}, Callables: []string{"c"}}},
+		Application: schema.Application{
 			ID: "can://app/app", Kind: "application",
-			SymbolTable: map[string]v2.Module{
-				"a.go": {ID: "m", Functions: map[string]v2.Callable{"f": {
-					ID: "f", Summary: []v2.SummaryEdge{{Src: "a", Dst: "b"}},
-					Body: map[string]v2.BodyNode{
+			SymbolTable: map[string]schema.Module{
+				"a.go": {ID: "m", Functions: map[string]schema.Callable{"f": {
+					ID: "f", Summary: []schema.SummaryEdge{{Src: "a", Dst: "b"}},
+					Body: map[string]schema.BodyNode{
 						"@fin": {Kind: "formal_in", Of: "p0"},
 						"c1":   {Kind: "call", Callee: &call},
 					},
 				}}},
 			},
-			ExternalSymbols: map[string]v2.ExternalSymbol{"e": {
+			ExternalSymbols: map[string]schema.ExternalSymbol{"e": {
 				ID: "e", Kind: "external",
-				Receiver: &v2.ExternalParameter{Name: "_recv", Type: "*strings.Builder"},
-				Body:     map[string]v2.BodyNode{"@entry": {Kind: "entry"}},
+				Receiver: &schema.ExternalParameter{Name: "_recv", Type: "*strings.Builder"},
+				Body:     map[string]schema.BodyNode{"@entry": {Kind: "entry"}},
 			}},
-			ParamIn:  []v2.ParamEdge{{Src: "s", Dst: "d", Var: "v"}},
-			ParamOut: []v2.ParamEdge{{Src: "d", Dst: "s", Var: "<return>"}},
+			ParamIn:  []schema.ParamEdge{{Src: "s", Dst: "d", Var: "v"}},
+			ParamOut: []schema.ParamEdge{{Src: "d", Dst: "s", Var: "<return>"}},
 		},
 	}
 	want, err := json.Marshal(a)
@@ -185,13 +185,13 @@ func TestEncode_L4EnvelopeFieldsByteIdentical(t *testing.T) {
 		t.Errorf("Encode differs from json.Marshal at byte %d", firstDiff(enc.Bytes(), want))
 	}
 	// And absent when empty.
-	plain, _ := json.Marshal(&v2.Analysis{})
+	plain, _ := json.Marshal(&schema.Analysis{})
 	for _, k := range []string{"degraded", "param_in", "param_out", "summary", `"of"`, "receiver"} {
 		if bytes.Contains(plain, []byte(k)) {
 			t.Errorf("empty analysis serialises %s", k)
 		}
 	}
-	n, _ := json.Marshal(v2.BodyNode{Kind: "statement"})
+	n, _ := json.Marshal(schema.BodyNode{Kind: "statement"})
 	if bytes.Contains(n, []byte(`"of"`)) {
 		t.Errorf("empty Of serialised: %s", n)
 	}

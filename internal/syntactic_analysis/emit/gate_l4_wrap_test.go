@@ -1,13 +1,13 @@
-package v2emit
+package emit
 
 import (
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // l4Vertex is the one body node of owner with kind and of in a's tree.
-func l4Vertex(t *testing.T, a *v2.Analysis, owner, kind, of string) string {
+func l4Vertex(t *testing.T, a *schema.Analysis, owner, kind, of string) string {
 	t.Helper()
 	var found []string
 	for id, on := range bodyIndex(a) {
@@ -22,7 +22,7 @@ func l4Vertex(t *testing.T, a *v2.Analysis, owner, kind, of string) string {
 }
 
 // hasVertex reports whether owner has a body node of kind and of in a's tree.
-func hasVertex(a *v2.Analysis, owner, kind, of string) bool {
+func hasVertex(a *schema.Analysis, owner, kind, of string) bool {
 	for _, on := range bodyIndex(a) {
 		if on.owner == owner && on.node.Kind == kind && on.node.Of == of {
 			return true
@@ -41,9 +41,9 @@ func TestGateL4_FlowBehindSyntheticWrappers(t *testing.T) {
 	if len(a.Degraded) != 0 {
 		t.Fatalf("wrap degraded: %+v", a.Degraded)
 	}
-	mod := v2.ModuleID(a.Application.ID, "wrap.go")
+	mod := schema.ModuleID(a.Application.ID, "wrap.go")
 	pkg := "example.com/dataflow/wrap."
-	fn := func(name string) string { return v2.CallableID(mod, pkg+name) }
+	fn := func(name string) string { return schema.CallableID(mod, pkg+name) }
 	sink := l4Vertex(t, a, fn("Exec"), "formal_in", "query")
 	g := newSDGGraph(a)
 	for _, h := range []string{"HandleDirect", "HandleBound", "HandleDecorated"} {
@@ -67,9 +67,9 @@ func TestGateL4_FlowThroughLibraryStorage(t *testing.T) {
 	if len(a.Degraded) != 0 {
 		t.Fatalf("libstore degraded: %+v", a.Degraded)
 	}
-	mod := v2.ModuleID(a.Application.ID, "libstore.go")
+	mod := schema.ModuleID(a.Application.ID, "libstore.go")
 	pkg := "example.com/dataflow/libstore."
-	fn := func(name string) string { return v2.CallableID(mod, pkg+name) }
+	fn := func(name string) string { return schema.CallableID(mod, pkg+name) }
 	sink := l4Vertex(t, a, fn("Exec"), "formal_in", "query")
 	g := newSDGGraph(a)
 	for _, h := range []string{"HandleCtx", "HandleMap"} {
@@ -93,10 +93,10 @@ func TestGateL4_FlowThroughProjectCode(t *testing.T) {
 	if len(a.Degraded) != 0 {
 		t.Fatalf("libflow degraded: %+v", a.Degraded)
 	}
-	mod := v2.ModuleID(a.Application.ID, "libflow.go")
+	mod := schema.ModuleID(a.Application.ID, "libflow.go")
 	pkg := "example.com/dataflow/libflow."
-	fn := func(name string) string { return v2.CallableID(mod, pkg+name) }
-	method := func(typ, m string) string { return v2.CallableID(v2.TypeID(mod, pkg+typ), pkg+typ+"."+m) }
+	fn := func(name string) string { return schema.CallableID(mod, pkg+name) }
+	method := func(typ, m string) string { return schema.CallableID(schema.TypeID(mod, pkg+typ), pkg+typ+"."+m) }
 	sink := l4Vertex(t, a, fn("Exec"), "formal_in", "query")
 	g := newSDGGraph(a)
 	for _, src := range []string{

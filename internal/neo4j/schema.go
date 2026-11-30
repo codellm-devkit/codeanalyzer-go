@@ -1,4 +1,4 @@
-// Package neo4j is the Neo4j projection of the canonical schema-v2 CPG envelope:
+// Package neo4j is the Neo4j projection of the canonical CPG envelope:
 // a pure, identity-preserving second projection of the SAME tree the JSON path
 // emits to analysis.json, keyed on the SAME can:// ids. JSON and graph are
 // interchangeable and can never diverge.
@@ -9,7 +9,7 @@
 //	schema.go   this file — the declarative contract (labels, relationships,
 //	            derived DDL, SCHEMA_VERSION, --emit schema serialization)
 //	rows.go     output-agnostic row IR + RowBuilder (M2)
-//	project.go  pure projector: v2.Analysis tree -> GraphRows (M3)
+//	project.go  pure projector: schema.Analysis tree -> GraphRows (M3)
 //	cypher.go   snapshot writer -> graph.cypher (M4)
 //	bolt.go     incremental Bolt writer (M5)
 //	emit.go     facade: EmitSchema / EmitNeo4j (M6)
@@ -28,11 +28,11 @@
 // targets, never a renamed shared name.
 package neo4j
 
-import v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+import "github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 
 // SchemaVersion is the graph contract version, stamped onto the :GoApplication
 // node so a consumer can detect a producer/consumer mismatch at runtime. It
-// moves in lockstep with the JSON schema major (v2.SchemaVersion). The
+// moves in lockstep with the JSON schema major (schema.SchemaVersion). The
 // additive-MINOR rule is suspended for the 2.0.0 line (parity with the sibling
 // ruling); consumers gate on the analyzer-version floor instead.
 // RelationshipFactProperty is the private SHA-256 discriminator every writer
@@ -40,7 +40,7 @@ import v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 // It hashes the canonical JSON of the existing pruned fact properties.
 const RelationshipFactProperty = "_fact"
 
-const SchemaVersion = v2.SchemaVersion // "2.0.0"
+const SchemaVersion = schema.SchemaVersion // "2.0.0"
 
 // ─── namespacing (parity: Python PY_/Py, TS TS_/TS) ─────────────────────────
 
@@ -228,7 +228,7 @@ var Nodes = []NodeSpec{
 	},
 
 	// Repository layer. An artifact id is can://<namespace>/<app>/artifact/<path>
-	// (spec v2-artifacts, Python parity), so it is app-scoped: it carries the
+	// (spec artifacts, Python parity), so it is app-scoped: it carries the
 	// :GoCanNode marker and falls under the prefix scope on wipe.
 	{
 		Label: LabelArtifact, MergeLabel: LabelArtifact, Key: "id", CanNode: true,

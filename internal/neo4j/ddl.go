@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // Derived DDL + the --emit schema document. Constraints are DERIVED from the
@@ -131,7 +131,7 @@ func BuildSchemaDocument() SchemaDocument {
 	return SchemaDocument{
 		RelationshipFactProperty: RelationshipFactProperty,
 		SchemaVersion:            SchemaVersion,
-		Language:                 v2.Language,
+		Language:                 schema.Language,
 		NodePrefix:               NodePrefix,
 		RelPrefix:                RelPrefix,
 		MarkerLabel:              MarkerLabel,

@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import "testing"
 

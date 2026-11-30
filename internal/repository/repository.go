@@ -1,5 +1,5 @@
 // Package repository collects the repository-artifact layer (spec
-// docs/design/specs/v2-artifacts.md): every non-.go project file as an artifact,
+// docs/design/specs/artifacts.md): every non-.go project file as an artifact,
 // and the go.mod requires as dependencies, with go.sum supplying locked versions.
 //
 // It reads files outside the Go source the symbol table sees, so it runs on every
@@ -22,7 +22,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
@@ -68,7 +68,7 @@ var outputFileNames = map[string]bool{"analysis.json": true, "graph.cypher": tru
 // recorded under the link's path (a symlinked go.mod, #73). Any other symlink,
 // including one to a directory, is skipped, so discovery never leaves the
 // project root.
-func Discover(root string, opts Options) (map[string]schema.GoArtifact, error) {
+func Discover(root string, opts Options) (map[string]model.GoArtifact, error) {
 	absRoot, err := resolveDir(root)
 	if err != nil {
 		return nil, fmt.Errorf("resolving project root: %w", err)
@@ -96,7 +96,7 @@ func Discover(root string, opts Options) (map[string]schema.GoArtifact, error) {
 		}
 		skipDirs[d] = true
 	}
-	out := map[string]schema.GoArtifact{}
+	out := map[string]model.GoArtifact{}
 	err = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, werr error) error {
 		rel, err := filepath.Rel(absRoot, p)
 		if err != nil {
@@ -247,28 +247,28 @@ func resolveDir(p string) (string, error) {
 // info is the walk's view of the entry. The opened file must be that same file,
 // so a path swapped for a symlink or a device between the walk and the open is
 // refused rather than read.
-func readArtifact(abs string, info fs.FileInfo, rel string, captureText bool) (schema.GoArtifact, error) {
+func readArtifact(abs string, info fs.FileInfo, rel string, captureText bool) (model.GoArtifact, error) {
 	f, err := os.Open(abs)
 	if err != nil {
-		return schema.GoArtifact{}, err
+		return model.GoArtifact{}, err
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return schema.GoArtifact{}, err
+		return model.GoArtifact{}, err
 	}
 	if !st.Mode().IsRegular() || !os.SameFile(info, st) {
-		return schema.GoArtifact{}, fmt.Errorf("replaced during analysis; not the file the walk saw")
+		return model.GoArtifact{}, fmt.Errorf("replaced during analysis; not the file the walk saw")
 	}
 
 	buf := copyBufs.Get().(*[]byte)
 	defer copyBufs.Put(buf)
 	s := newSniff()
 	if _, err := io.CopyBuffer(s, onlyReader{f}, *buf); err != nil {
-		return schema.GoArtifact{}, err
+		return model.GoArtifact{}, err
 	}
 	s.finish()
-	art := schema.GoArtifact{
+	art := model.GoArtifact{
 		Path:       rel,
 		Format:     formatOf(rel, s.binary()),
 		SizeBytes:  s.size,
@@ -287,11 +287,11 @@ func readArtifact(abs string, info fs.FileInfo, rel string, captureText bool) (s
 
 	// Second read, for the text only.
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return schema.GoArtifact{}, err
+		return model.GoArtifact{}, err
 	}
 	text, err := readText(f, s.size, s.sum(), *buf)
 	if err != nil {
-		return schema.GoArtifact{}, err
+		return model.GoArtifact{}, err
 	}
 	art.Source = text
 	art.Extraction = "full"
@@ -367,12 +367,12 @@ func formatOf(rel string, binary bool) string {
 // Facts builds the repository layer for a project: its artifacts, and the
 // dependencies declared by the root go.mod. imports are the project's import
 // paths (from the symbol table), used to fill provides_imports.
-func Facts(root string, app *schema.GoApplication, opts Options) (*schema.RepositoryFacts, error) {
+func Facts(root string, app *model.GoApplication, opts Options) (*model.RepositoryFacts, error) {
 	artifacts, err := Discover(root, opts)
 	if err != nil {
 		return nil, err
 	}
-	facts := &schema.RepositoryFacts{Artifacts: artifacts}
+	facts := &model.RepositoryFacts{Artifacts: artifacts}
 	modPath := filepath.Join(root, "go.mod")
 	modData, err := os.ReadFile(modPath)
 	if err != nil {
@@ -395,9 +395,9 @@ func Facts(root string, app *schema.GoApplication, opts Options) (*schema.Reposi
 	}
 
 	replaces := replaceIndex(f.Replace)
-	deps := make([]schema.GoDependency, 0, len(f.Require))
+	deps := make([]model.GoDependency, 0, len(f.Require))
 	for _, r := range f.Require {
-		dep := schema.GoDependency{
+		dep := model.GoDependency{
 			Name:       r.Mod.Path,
 			Ecosystem:  Ecosystem,
 			Spec:       r.Mod.Version,
@@ -532,7 +532,7 @@ func LoadImports(root string, tests bool) ([]string, error) {
 	return slices.Sorted(maps.Keys(seen)), nil
 }
 
-func projectImports(app *schema.GoApplication) []string {
+func projectImports(app *model.GoApplication) []string {
 	seen := map[string]bool{}
 	for _, f := range app.SymbolTable {
 		for _, imp := range f.Imports {
@@ -550,7 +550,7 @@ func projectImports(app *schema.GoApplication) []string {
 // assignImports gives each import to the dependency whose module path is its
 // longest prefix (the path itself, or a path under it followed by "/"). An
 // import matching no requirement is not recorded.
-func assignImports(deps []schema.GoDependency, imports []string) {
+func assignImports(deps []model.GoDependency, imports []string) {
 	for _, imp := range imports {
 		best := -1
 		bestLen := -1

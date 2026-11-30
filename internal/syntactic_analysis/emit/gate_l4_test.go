@@ -1,6 +1,6 @@
-package v2emit
+package emit
 
-// L4 conformance harness for the v2 emitter.
+// L4 conformance harness for the emitter.
 //
 // buildL4 runs the -a 4 pipeline: the -a 3 one, then sdg.Run, whose VTA
 // call_graph edges and VTA-only externals are merged into the application
@@ -20,19 +20,19 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
 
 type l4Fixture struct {
-	st     map[string]schema.GoFile
-	l3, l4 *v2.Analysis
+	st     map[string]model.GoFile
+	l3, l4 *schema.Analysis
 	res    map[dataflow.L3Key]dataflow.Result
 	sdg    *sdg.Result
-	app    *schema.GoApplication
+	app    *model.GoApplication
 	dir    string
 }
 
@@ -45,7 +45,7 @@ var (
 // L3 and the L4 payload from the same resolved symbol table. The app name is
 // name's last element (cango's default: the input directory's base name).
 func buildL4(t *testing.T, name string) *l4Fixture { return buildL4Identity(t, name, nil) }
-func buildL4Identity(t *testing.T, name string, identity *v2.Identity) *l4Fixture {
+func buildL4Identity(t *testing.T, name string, identity *schema.Identity) *l4Fixture {
 	t.Helper()
 	l4Mu.Lock()
 	defer l4Mu.Unlock()
@@ -68,7 +68,7 @@ func buildL4Identity(t *testing.T, name string, identity *v2.Identity) *l4Fixtur
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	units := b.L3Units(st)
 	res := dataflow.RunWithSideTables(b.Fset(), units, 3, 4)
 	appName := filepath.Base(dir)
@@ -182,14 +182,14 @@ func jsonKey(v any) string {
 func TestGateL4_CallGraphHasVTAProv(t *testing.T) {
 	fx := buildL4(t, "dataflow")
 	app := fx.l4.Application
-	mod := v2.ModuleID(app.ID, "sdg/sdg.go")
+	mod := schema.ModuleID(app.ID, "sdg/sdg.go")
 	fn := func(sig string) string {
-		return v2.CallableID(mod, "example.com/dataflow/sdg."+sig)
+		return schema.CallableID(mod, "example.com/dataflow/sdg."+sig)
 	}
 	method := func(typ, m string) string {
-		return v2.CallableID(v2.TypeID(mod, "example.com/dataflow/sdg."+typ), "example.com/dataflow/sdg."+typ+"."+m)
+		return schema.CallableID(schema.TypeID(mod, "example.com/dataflow/sdg."+typ), "example.com/dataflow/sdg."+typ+"."+m)
 	}
-	bufWrite := v2.ExternalID(app.ID, "bytes", "Buffer.Write")
+	bufWrite := schema.ExternalID(app.ID, "bytes", "Buffer.Write")
 	want := [][2]string{
 		{fn("UseStore"), method("memStore", "Get")},
 		{fn("UseStore"), method("sqlStore", "Get")},
@@ -201,7 +201,7 @@ func TestGateL4_CallGraphHasVTAProv(t *testing.T) {
 	for _, e := range fx.l3.Application.CallGraph {
 		l3[[2]string{e.Src, e.Dst}] = true
 	}
-	vta := map[[2]string]v2.Edge{}
+	vta := map[[2]string]schema.Edge{}
 	for _, e := range app.CallGraph {
 		if slices.Contains(e.Prov, "vta") {
 			k := [2]string{e.Src, e.Dst}
@@ -231,11 +231,11 @@ func TestGateL4_CallGraphHasVTAProv(t *testing.T) {
 	}
 	// Each file's init closure is its own target: the edges keep both.
 	initClosure := func(file string) string {
-		m := v2.ModuleID(app.ID, "initclosure/"+file)
-		init := v2.CallableID(m, "example.com/dataflow/initclosure.init")
-		return v2.CallableID(init, "example.com/dataflow/initclosure.init.closure_1")
+		m := schema.ModuleID(app.ID, "initclosure/"+file)
+		init := schema.CallableID(m, "example.com/dataflow/initclosure.init")
+		return schema.CallableID(init, "example.com/dataflow/initclosure.init.closure_1")
 	}
-	run := v2.CallableID(v2.ModuleID(app.ID, "initclosure/a.go"), "example.com/dataflow/initclosure.Run")
+	run := schema.CallableID(schema.ModuleID(app.ID, "initclosure/a.go"), "example.com/dataflow/initclosure.Run")
 	for _, file := range []string{"a.go", "b.go"} {
 		if _, ok := vta[[2]string{run, initClosure(file)}]; !ok {
 			t.Errorf("no VTA edge Run -> %s's init closure", file)
@@ -261,10 +261,10 @@ func isVertexKind(k string) bool {
 }
 
 // l4Callables is every callable of the tree (methods and closures included).
-func l4Callables(a *v2.Analysis) []v2.Callable {
-	var out []v2.Callable
-	var walk func(c v2.Callable)
-	walk = func(c v2.Callable) {
+func l4Callables(a *schema.Analysis) []schema.Callable {
+	var out []schema.Callable
+	var walk func(c schema.Callable)
+	walk = func(c schema.Callable) {
 		out = append(out, c)
 		for _, in := range c.Callables {
 			walk(in)
@@ -288,10 +288,10 @@ func l4Callables(a *v2.Analysis) []v2.Callable {
 type ownedNode struct {
 	owner string
 	key   string
-	node  v2.BodyNode
+	node  schema.BodyNode
 }
 
-func bodyIndex(a *v2.Analysis) map[string]ownedNode {
+func bodyIndex(a *schema.Analysis) map[string]ownedNode {
 	idx := map[string]ownedNode{}
 	for _, c := range l4Callables(a) {
 		for k, n := range c.Body {
@@ -351,7 +351,7 @@ func TestGateL4_NoDanglingEndpoints(t *testing.T) {
 			}
 			summary += len(c.Summary)
 		}
-		for list, edges := range map[string][]v2.ParamEdge{"param_in": a.Application.ParamIn, "param_out": a.Application.ParamOut} {
+		for list, edges := range map[string][]schema.ParamEdge{"param_in": a.Application.ParamIn, "param_out": a.Application.ParamOut} {
 			for _, e := range edges {
 				for _, id := range []string{e.Src, e.Dst} {
 					if _, ok := idx[id]; !ok {
@@ -416,7 +416,7 @@ func TestGateL4_NoDanglingEndpoints(t *testing.T) {
 }
 
 // TestGateL4_VertexIdsAreGlobalOrdinals: every vertex — a callable's or a
-// stand-in's — has id v2.GlobalOrdinal(owner id, key), a kind, an `of`, no
+// stand-in's — has id schema.GlobalOrdinal(owner id, key), a kind, an `of`, no
 // span and no callee key; only actual vertices carry a parent. A stand-in
 // vertex id is <external-id>@formal_in:<i> (one "@" after the external id).
 func TestGateL4_VertexIdsAreGlobalOrdinals(t *testing.T) {
@@ -424,7 +424,7 @@ func TestGateL4_VertexIdsAreGlobalOrdinals(t *testing.T) {
 		fx := buildL4(t, name)
 		for id, on := range bodyIndex(fx.l4) {
 			n := on.node
-			if want := v2.GlobalOrdinal(on.owner, on.key); id != want {
+			if want := schema.GlobalOrdinal(on.owner, on.key); id != want {
 				t.Errorf("%s: body id %s, want %s", name, id, want)
 			}
 			if !isVertexKind(n.Kind) {
@@ -433,7 +433,7 @@ func TestGateL4_VertexIdsAreGlobalOrdinals(t *testing.T) {
 				}
 				continue
 			}
-			if n.Of == "" || n.Span != (v2.Span{}) || n.Callee != nil {
+			if n.Of == "" || n.Span != (schema.Span{}) || n.Callee != nil {
 				t.Errorf("%s: vertex %s = %+v, want an of, no span, no callee", name, id, n)
 			}
 			actual := n.Kind == string(sdg.KindActualIn) || n.Kind == string(sdg.KindActualOut)
@@ -466,7 +466,7 @@ func TestGateL4_ArityMatchesFormals(t *testing.T) {
 	for _, name := range l4Fixtures {
 		fx := buildL4(t, name)
 		idx := bodyIndex(fx.l4)
-		check := func(list string, e v2.ParamEdge, actual, formal string, formalEnd string) {
+		check := func(list string, e schema.ParamEdge, actual, formal string, formalEnd string) {
 			src, dst := idx[e.Src], idx[e.Dst]
 			act, form := src, dst
 			if formalEnd == "src" {
@@ -495,7 +495,7 @@ func TestGateL4_ArityMatchesFormals(t *testing.T) {
 func TestGateL4_ParamEdgesSorted(t *testing.T) {
 	for _, name := range l4Fixtures {
 		fx := buildL4(t, name)
-		for list, edges := range map[string][]v2.ParamEdge{"param_in": fx.l4.Application.ParamIn, "param_out": fx.l4.Application.ParamOut} {
+		for list, edges := range map[string][]schema.ParamEdge{"param_in": fx.l4.Application.ParamIn, "param_out": fx.l4.Application.ParamOut} {
 			for i := 1; i < len(edges); i++ {
 				a, b := edges[i-1], edges[i]
 				if cmpStrings(a.Src, b.Src, a.Dst, b.Dst, a.Var, b.Var) >= 0 {
@@ -537,12 +537,12 @@ func cmpStrings(xs ...string) int {
 func TestGateL4_UseStoreEdges(t *testing.T) {
 	fx := buildL4(t, "dataflow")
 	app := fx.l4.Application
-	mod := v2.ModuleID(app.ID, "sdg/sdg.go")
-	useStore := v2.CallableID(mod, "example.com/dataflow/sdg.UseStore")
+	mod := schema.ModuleID(app.ID, "sdg/sdg.go")
+	useStore := schema.CallableID(mod, "example.com/dataflow/sdg.UseStore")
 	method := func(typ, m string) string {
-		return v2.CallableID(v2.TypeID(mod, "example.com/dataflow/sdg."+typ), "example.com/dataflow/sdg."+typ+"."+m)
+		return schema.CallableID(schema.TypeID(mod, "example.com/dataflow/sdg."+typ), "example.com/dataflow/sdg."+typ+"."+m)
 	}
-	var c v2.Callable
+	var c schema.Callable
 	for _, x := range l4Callables(fx.l4) {
 		if x.ID == useStore {
 			c = x
@@ -554,7 +554,7 @@ func TestGateL4_UseStoreEdges(t *testing.T) {
 		"34:9/actual_out:0": "<return>", "34:9/actual_out:1": "_recv",
 	} {
 		n, ok := c.Body[k]
-		if !ok || n.Of != of || n.ID != v2.GlobalOrdinal(useStore, k) {
+		if !ok || n.Of != of || n.ID != schema.GlobalOrdinal(useStore, k) {
 			t.Errorf("UseStore body %s = %+v, want of %q", k, n, of)
 		}
 	}
@@ -569,7 +569,7 @@ func TestGateL4_UseStoreEdges(t *testing.T) {
 	for _, e := range app.ParamOut {
 		out[[3]string{e.Src, e.Dst, e.Var}] = true
 	}
-	site := func(k string) string { return v2.GlobalOrdinal(useStore, "34:9/"+k) }
+	site := func(k string) string { return schema.GlobalOrdinal(useStore, "34:9/"+k) }
 	for _, e := range [][3]string{
 		{site("actual_in:0"), method("Store", "Get") + "@formal_in:0", "_recv"},
 		{site("actual_in:0"), method("memStore", "Get") + "@formal_in:0", "s"},
@@ -588,8 +588,8 @@ func TestGateL4_UseStoreEdges(t *testing.T) {
 			t.Errorf("no param_out %v", e)
 		}
 	}
-	stores := v2.CallableID(mod, "example.com/dataflow/sdg.Stores")
-	if !in[[3]string{v2.GlobalOrdinal(stores, "40:2/actual_in:1"), useStore + "@formal_in:1", "k"}] {
+	stores := schema.CallableID(mod, "example.com/dataflow/sdg.Stores")
+	if !in[[3]string{schema.GlobalOrdinal(stores, "40:2/actual_in:1"), useStore + "@formal_in:1", "k"}] {
 		t.Errorf("no param_in Stores@40:2/actual_in:1 -> UseStore@formal_in:1")
 	}
 }
@@ -600,7 +600,7 @@ func TestGateL4_UseStoreEdges(t *testing.T) {
 func TestGateL4_StandInBody(t *testing.T) {
 	fx := buildL4(t, "dataflow")
 	app := fx.l4.Application
-	id := v2.ExternalID(app.ID, "fmt", "Sprintf")
+	id := schema.ExternalID(app.ID, "fmt", "Sprintf")
 	ext, ok := app.ExternalSymbols[id]
 	if !ok {
 		t.Fatalf("no external %s", id)
@@ -651,7 +651,7 @@ func TestGateL4_DegradedMintsCallables(t *testing.T) {
 		}
 		if d.Code == sdg.CodeRangeFunc {
 			found = true
-			want := v2.CallableID(v2.ModuleID(fx.l4.Application.ID, "r.go"), "example.com/rangefunc.RangeFunc")
+			want := schema.CallableID(schema.ModuleID(fx.l4.Application.ID, "r.go"), "example.com/rangefunc.RangeFunc")
 			if !slices.Contains(d.Callables, want) {
 				t.Errorf("range_func callables %v lack %s", d.Callables, want)
 			}
@@ -681,7 +681,7 @@ func TestGateL4_StoredLiteralGlobalReachable(t *testing.T) {
 	a := fx.l4
 	succ := map[string][]string{}
 	for _, c := range l4Callables(a) {
-		g := func(k string) string { return v2.GlobalOrdinal(c.ID, k) }
+		g := func(k string) string { return schema.GlobalOrdinal(c.ID, k) }
 		for _, e := range c.Ddg {
 			succ[g(e.Src)] = append(succ[g(e.Src)], g(e.Dst))
 		}
@@ -709,8 +709,8 @@ func TestGateL4_StoredLiteralGlobalReachable(t *testing.T) {
 		}
 		return seen
 	}
-	mod := v2.ModuleID(a.Application.ID, "storedlit.go")
-	fn := func(name string) string { return v2.CallableID(mod, "example.com/storedlit."+name) }
+	mod := schema.ModuleID(a.Application.ID, "storedlit.go")
+	fn := func(name string) string { return schema.CallableID(mod, "example.com/storedlit."+name) }
 	idx := bodyIndex(a)
 	formal := func(owner, kind, of string) string {
 		for id, on := range idx {
@@ -735,7 +735,7 @@ func TestGateL4_StoredLiteralGlobalReachable(t *testing.T) {
 	// summary), v does not reach sink's formal_out — sink's formal_out is fed
 	// only by its formal_in, the identity edge, as the literal's write has no
 	// param_out. Update this when the gap closes.
-	var pub v2.Callable
+	var pub schema.Callable
 	for _, c := range l4Callables(a) {
 		if c.ID == fn("Publish") {
 			pub = c
@@ -789,7 +789,7 @@ func buildL4Jobs(t *testing.T, dir, name string, jobs int) []byte {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	units := b.L3Units(st)
 	res := dataflow.RunWithSideTables(b.Fset(), units, 3, jobs)
 	l4 := sdg.Run(sdg.Input{
@@ -856,7 +856,7 @@ func TestEmitL4_UnresolvedRefIsDroppedAndWarned(t *testing.T) {
 	prev := warnf
 	warnf = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
 	defer func() { warnf = prev }()
-	app := &schema.GoApplication{SymbolTable: fx.st, Externals: map[string]schema.GoExternalCallee{}}
+	app := &model.GoApplication{SymbolTable: fx.st, Externals: map[string]model.GoExternalCallee{}}
 	out := Emit(app, testIdentity("dataflow"), fx.dir, 4, "t", 3, fx.res, &res)
 	for _, e := range out.Application.ParamIn {
 		if strings.Contains(e.Src, "nowhere") || strings.Contains(e.Dst, "nowhere") {
@@ -874,8 +874,8 @@ func TestEmitL4_UnresolvedRefIsDroppedAndWarned(t *testing.T) {
 // endpoints.
 func TestGateL4_PointsToEdges(t *testing.T) {
 	fx := buildL4(t, "dataflow")
-	mod := v2.ModuleID(fx.l4.Application.ID, "sdg/sdg.go")
-	id := v2.CallableID(mod, "example.com/dataflow/sdg.AliasPtr")
+	mod := schema.ModuleID(fx.l4.Application.ID, "sdg/sdg.go")
+	id := schema.CallableID(mod, "example.com/dataflow/sdg.AliasPtr")
 	var got [][3]string
 	for _, c := range l4Callables(fx.l4) {
 		if c.ID != id {
@@ -934,7 +934,7 @@ func TestSupersetL4_DetectsEveryViolation(t *testing.T) {
 
 func TestNamespaceNestedReferences(t *testing.T) {
 	ns := "team space"
-	identity, err := v2.ResolveIdentity("billing", &ns)
+	identity, err := schema.ResolveIdentity("billing", &ns)
 	if err != nil {
 		t.Fatal(err)
 	}

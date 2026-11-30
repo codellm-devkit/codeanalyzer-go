@@ -213,7 +213,6 @@ func TestRootCmd_Level1ProducesNoCallGraph(t *testing.T) {
 		t.Fatalf("command failed: %v", err)
 	}
 
-	// The default is now the v2 shape, where call_graph lives under application (not top-level).
 	var result struct {
 		Application struct {
 			CallGraph []interface{} `json:"call_graph"`
@@ -239,7 +238,6 @@ func TestRootCmd_Level2ProducesCallGraph(t *testing.T) {
 		t.Fatalf("command failed: %v", err)
 	}
 
-	// The default is now the v2 shape, where call_graph lives under application (not top-level).
 	var result struct {
 		Application struct {
 			CallGraph []interface{} `json:"call_graph"`
@@ -253,11 +251,11 @@ func TestRootCmd_Level2ProducesCallGraph(t *testing.T) {
 	}
 }
 
-// ── schema output (always canonical v2) ─────────────────────────────────────────
+// ── schema output (always canonical) ────────────────────────────────────────────
 
-// The analyzer emits only the canonical v2 containment tree. This asserts the
+// The analyzer emits only the canonical containment tree. This asserts the
 // envelope shape and identity anchor on the default (and only) output path.
-func TestRootCmd_EmitsCanonicalV2(t *testing.T) {
+func TestRootCmd_EmitsCanonical(t *testing.T) {
 	td := cliTestdataDir()
 	out, _, err := runCmd("--input", filepath.Join(td, "greeter"), "--cache-dir", t.TempDir())
 	if err != nil {

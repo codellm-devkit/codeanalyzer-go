@@ -5,29 +5,29 @@ import (
 	"maps"
 	"slices"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
-// Source is the v2 payload as a module stream. *v2emit.Stream satisfies it.
+// Source is the payload as a module stream. *emit.Stream satisfies it.
 // ParamIn, ParamOut and Degraded are valid only after one complete Modules walk.
 type Source interface {
-	Envelope() *v2.Analysis
+	Envelope() *schema.Analysis
 	ModuleKeys() []string
-	Modules() iter.Seq2[string, v2.Module]
-	ParamIn() iter.Seq[v2.ParamEdge]
-	ParamOut() iter.Seq[v2.ParamEdge]
-	Degraded() []v2.Degraded
+	Modules() iter.Seq2[string, schema.Module]
+	ParamIn() iter.Seq[schema.ParamEdge]
+	ParamOut() iter.Seq[schema.ParamEdge]
+	Degraded() []schema.Degraded
 }
 
 // TreeSource adapts an in-memory tree to a Source. Tests and Project use it.
-func TreeSource(a *v2.Analysis) Source { return treeSource(a) }
+func TreeSource(a *schema.Analysis) Source { return treeSource(a) }
 
 type tree struct {
-	a   *v2.Analysis
-	env *v2.Analysis
+	a   *schema.Analysis
+	env *schema.Analysis
 }
 
-func treeSource(a *v2.Analysis) *tree {
+func treeSource(a *schema.Analysis) *tree {
 	env := *a
 	env.Application.SymbolTable = nil
 	env.Application.ParamIn = nil
@@ -36,14 +36,14 @@ func treeSource(a *v2.Analysis) *tree {
 	return &tree{a: a, env: &env}
 }
 
-func (t *tree) Envelope() *v2.Analysis { return t.env }
+func (t *tree) Envelope() *schema.Analysis { return t.env }
 
 func (t *tree) ModuleKeys() []string {
 	return slices.Sorted(maps.Keys(t.a.Application.SymbolTable))
 }
 
-func (t *tree) Modules() iter.Seq2[string, v2.Module] {
-	return func(yield func(string, v2.Module) bool) {
+func (t *tree) Modules() iter.Seq2[string, schema.Module] {
+	return func(yield func(string, schema.Module) bool) {
 		for _, k := range t.ModuleKeys() {
 			if !yield(k, t.a.Application.SymbolTable[k]) {
 				return
@@ -52,6 +52,6 @@ func (t *tree) Modules() iter.Seq2[string, v2.Module] {
 	}
 }
 
-func (t *tree) ParamIn() iter.Seq[v2.ParamEdge]  { return slices.Values(t.a.Application.ParamIn) }
-func (t *tree) ParamOut() iter.Seq[v2.ParamEdge] { return slices.Values(t.a.Application.ParamOut) }
-func (t *tree) Degraded() []v2.Degraded          { return t.a.Degraded }
+func (t *tree) ParamIn() iter.Seq[schema.ParamEdge]  { return slices.Values(t.a.Application.ParamIn) }
+func (t *tree) ParamOut() iter.Seq[schema.ParamEdge] { return slices.Values(t.a.Application.ParamOut) }
+func (t *tree) Degraded() []schema.Degraded          { return t.a.Degraded }

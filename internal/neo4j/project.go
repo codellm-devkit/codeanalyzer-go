@@ -6,15 +6,15 @@ import (
 	"sort"
 	"strings"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
-// Milestone M3: the pure projector. Project walks the canonical v2 Analysis
+// Milestone M3: the pure projector. Project walks the canonical Analysis
 // tree and emits a GraphRows bag — one graph node per tree/body node, keyed on
 // its can:// id, with containment and every typed overlay as relationships. No
 // I/O, no driver; both writers consume the result identically.
 //
-// The projector NEVER invents ids: it reads them off the stamped v2 tree, so
+// The projector NEVER invents ids: it reads them off the stamped tree, so
 // the graph and analysis.json join on one string (two-projection agreement).
 // Node ids are can:// ids; the application segment is the outermost prefix of
 // every id the app owns, which is what makes prefix scoping exact.
@@ -26,7 +26,7 @@ import (
 
 // Project is the pure (tree) → GraphRows function. appID is analysis.Application.ID
 // (the can://<namespace>/<app> root); it is read from the envelope, never recomposed.
-func Project(a *v2.Analysis) GraphRows {
+func Project(a *schema.Analysis) GraphRows {
 	src := treeSource(a)
 	p := &projector{
 		b:        NewRowBuilder(),
@@ -49,15 +49,15 @@ func Project(a *v2.Analysis) GraphRows {
 
 type projector struct {
 	b         *RowBuilder
-	analysis  *v2.Analysis    // the envelope: id, externals, call graph, repository
-	modules   map[string]bool // symbol_table keys, for the in-project import check
-	declared  map[string]bool // declared type and callable ids
-	calleeIDs map[string]bool // pass 1 only: @external body callees, which get a ghost later
+	analysis  *schema.Analysis // the envelope: id, externals, call graph, repository
+	modules   map[string]bool  // symbol_table keys, for the in-project import check
+	declared  map[string]bool  // declared type and callable ids
+	calleeIDs map[string]bool  // pass 1 only: @external body callees, which get a ghost later
 }
 
 // ─── application ─────────────────────────────────────────────────────────────
 
-func (p *projector) projectApplication(degraded []v2.Degraded) {
+func (p *projector) projectApplication(degraded []schema.Degraded) {
 	a := p.analysis
 	p.b.Node(
 		[]string{LabelApplication, MarkerLabel},
@@ -76,7 +76,7 @@ func (p *projector) projectApplication(degraded []v2.Degraded) {
 
 // degradedJSON is the envelope's degraded[] (spec §4.15) as a JSON string,
 // nil (pruned) when nothing degraded.
-func degradedJSON(d []v2.Degraded) Value {
+func degradedJSON(d []schema.Degraded) Value {
 	if len(d) == 0 {
 		return nil
 	}
@@ -91,7 +91,7 @@ func (p *projector) appRef() NodeRef {
 	return NodeRef{Label: LabelApplication, KeyProp: "id", Value: p.analysis.Application.ID}
 }
 
-// ─── repository layer (spec v2-artifacts) ────────────────────────────────────
+// ─── repository layer (spec artifacts) ────────────────────────────────────
 
 // projectRepository writes the artifact and dependency rows. An artifact is an
 // app-scoped node (its id is a can:// id) hung off the application; a dependency
@@ -124,7 +124,7 @@ func (p *projector) projectRepository() {
 	for _, dep := range p.analysis.Application.Dependencies {
 		pkgRef := p.b.Node(
 			[]string{LabelPackage},
-			"id", v2.PackageID(dep.Ecosystem, dep.Name),
+			"id", schema.PackageID(dep.Ecosystem, dep.Name),
 			Props{"ecosystem": dep.Ecosystem, "name": dep.Name},
 			"",
 		)
@@ -141,7 +141,7 @@ func (p *projector) projectRepository() {
 
 // ─── module ──────────────────────────────────────────────────────────────────
 
-func (p *projector) projectModule(m v2.Module) {
+func (p *projector) projectModule(m schema.Module) {
 	modRef := p.b.Node(
 		[]string{LabelModule, MarkerLabel},
 		"id", m.ID,
@@ -168,7 +168,7 @@ func (p *projector) projectModule(m v2.Module) {
 
 // ─── type ─────────────────────────────────────────────────────────────────────
 
-func (p *projector) projectType(modRef NodeRef, module string, t v2.Type) {
+func (p *projector) projectType(modRef NodeRef, module string, t schema.Type) {
 	tRef := p.b.Node(
 		[]string{SymbolLabel, LabelType, MarkerLabel},
 		"id", t.ID,
@@ -213,12 +213,12 @@ func (p *projector) projectType(modRef NodeRef, module string, t v2.Type) {
 		// upserted. The node id is unchanged; only the row's owner moves.
 		owner := module
 		if m.SourceFile != "" {
-			owner = v2.ModuleID(p.analysis.Application.ID, m.SourceFile)
+			owner = schema.ModuleID(p.analysis.Application.ID, m.SourceFile)
 		}
 		mRef := p.projectCallable(tRef, owner, m)
 		p.b.Edge(RelHasMethod, tRef, mRef, nil, "")
 		// A method declared in another file is also declared by that file's module,
-		// so "which file declares this method" is one query (spec v2-go-ids § Amendment).
+		// so "which file declares this method" is one query (spec go-ids § Amendment).
 		if m.SourceFile != "" {
 			declaring := NodeRef{Label: LabelModule, KeyProp: "id", Value: owner}
 			p.b.Edge(RelDeclares, declaring, mRef, nil, "")
@@ -231,7 +231,7 @@ func (p *projector) projectType(modRef NodeRef, module string, t v2.Type) {
 // projectCallable emits a callable node (+ its body call nodes and nested
 // closures) and returns its ref. The containment edge from the parent (DECLARES
 // or HAS_METHOD) is the caller's responsibility, since it differs by parent kind.
-func (p *projector) projectCallable(parentRef NodeRef, module string, c v2.Callable) NodeRef {
+func (p *projector) projectCallable(parentRef NodeRef, module string, c schema.Callable) NodeRef {
 	cRef := p.b.Node(
 		[]string{SymbolLabel, LabelCallable, MarkerLabel},
 		"id", c.ID,
@@ -266,10 +266,10 @@ func (p *projector) projectCallable(parentRef NodeRef, module string, c v2.Calla
 // projectBodyNode emits one body node of the callable (or, for a stand-in,
 // the :GoExternal) at callableRef and its GO_HAS_BODY_NODE. module is the
 // owning module, "" for a stand-in's vertices (shared, like the ghost).
-func (p *projector) projectBodyNode(callableRef NodeRef, module, callableID, local string, bn v2.BodyNode) {
+func (p *projector) projectBodyNode(callableRef NodeRef, module, callableID, local string, bn schema.BodyNode) {
 	// GlobalOrdinal, not callableID+"@"+local: synthetic keys ("@entry") already
 	// carry the "@", and the JSON body node id uses the same rule.
-	id := v2.GlobalOrdinal(callableID, local)
+	id := schema.GlobalOrdinal(callableID, local)
 	// call_node is the parent statement's LOCAL key (JSON `parent` verbatim),
 	// resolved against the owning callable — Python parity: codeanalyzer-python
 	// projects node.parent unchanged and python-sdk's reconstruct maps call_node
@@ -317,11 +317,11 @@ func (p *projector) projectBodyNode(callableRef NodeRef, module, callableID, loc
 // projectFlow emits a callable's intra-callable overlay: L3's cfg / cdg / ddg
 // and L4's port ddg edges (prov reaching-defs / points-to) and summary. JSON
 // edge endpoints are LOCAL body keys; the graph addresses :GoBodyNode by its
-// global id, so each endpoint goes through v2.GlobalOrdinal. Parallel edges
+// global id, so each endpoint goes through schema.GlobalOrdinal. Parallel edges
 // survive via _k: GO_CFG_NEXT per kind, GO_DDG per (var, prov).
-func (p *projector) projectFlow(c v2.Callable) {
+func (p *projector) projectFlow(c schema.Callable) {
 	ref := func(local string) NodeRef {
-		return NodeRef{Label: LabelBodyNode, KeyProp: "id", Value: v2.GlobalOrdinal(c.ID, local)}
+		return NodeRef{Label: LabelBodyNode, KeyProp: "id", Value: schema.GlobalOrdinal(c.ID, local)}
 	}
 	for _, e := range c.Cfg {
 		p.b.Edge(RelCFGNext, ref(e.Src), ref(e.Dst), Props{"kind": e.Kind}, e.Kind)
@@ -361,7 +361,7 @@ func (p *projector) projectStandIns() {
 
 // projectParamEdges emits GO_PARAM_IN / GO_PARAM_OUT {var}, one row per JSON
 // param_in / param_out edge.
-func (p *projector) projectParamEdges(in, out iter.Seq[v2.ParamEdge]) {
+func (p *projector) projectParamEdges(in, out iter.Seq[schema.ParamEdge]) {
 	for e := range in {
 		r := paramEdgeRow(RelParamIn, e)
 		p.b.Edge(r.Type, r.From, r.To, r.Props, r.Key)
@@ -374,7 +374,7 @@ func (p *projector) projectParamEdges(in, out iter.Seq[v2.ParamEdge]) {
 
 // paramEdgeRow is the row of one param edge. Endpoints are body node ids
 // already (the emitter minted them), addressed as :GoBodyNode.
-func paramEdgeRow(rel string, e v2.ParamEdge) EdgeRow {
+func paramEdgeRow(rel string, e schema.ParamEdge) EdgeRow {
 	ref := func(id string) NodeRef { return NodeRef{Label: LabelBodyNode, KeyProp: "id", Value: id} }
 	return EdgeRow{Type: rel, From: ref(e.Src), To: ref(e.Dst), Props: Props{"var": e.Var}}
 }
@@ -385,13 +385,13 @@ func paramEdgeRow(rel string, e v2.ParamEdge) EdgeRow {
 // resolved target. An import whose path names an in-tree module resolves to that
 // :GoModule; otherwise it resolves to an id-keyed :GoExternal ghost (stdlib /
 // third-party), which never dangles.
-func (p *projector) projectImports(modRef NodeRef, m v2.Module) {
+func (p *projector) projectImports(modRef NodeRef, m schema.Module) {
 	appID := p.analysis.Application.ID
 	for _, imp := range m.Imports {
 		// Is the import path an in-project module? (symbol_table is keyed by
 		// relative file path; Go imports name a package path, not a file — so an
 		// in-project hit is rare and handled conservatively via the id space.)
-		targetModuleID := v2.ModuleID(appID, imp.Path)
+		targetModuleID := schema.ModuleID(appID, imp.Path)
 		if p.modules[imp.Path] {
 			p.b.Edge(RelImports, modRef,
 				NodeRef{Label: LabelModule, KeyProp: "id", Value: targetModuleID},
@@ -399,7 +399,7 @@ func (p *projector) projectImports(modRef NodeRef, m v2.Module) {
 			continue
 		}
 		// External/stdlib → :GoExternal ghost keyed by import path.
-		ghostID := v2.ExternalID(appID, imp.Path, "")
+		ghostID := schema.ExternalID(appID, imp.Path, "")
 		ghostRef := p.b.Node(
 			[]string{SymbolLabel, LabelExternal, MarkerLabel},
 			"id", ghostID,
@@ -413,7 +413,7 @@ func (p *projector) projectImports(modRef NodeRef, m v2.Module) {
 // ─── call graph ─────────────────────────────────────────────────────────────
 
 // projectCallGraph emits the aggregated GO_CALLS edges. Endpoints are already
-// can:// callable ids in the v2 edge; a declared id resolves to its callable
+// can:// callable ids in the edge; a declared id resolves to its callable
 // node, anything else to an id-keyed external ghost — so no GO_CALLS endpoint
 // ever dangles.
 func (p *projector) projectCallGraph() {
@@ -452,7 +452,7 @@ func (p *projector) callEndpoint(id string) NodeRef {
 // collectDeclaredIDs walks the tree once to gather every declared type and
 // callable id, so endpoint resolution can distinguish a declared target from an
 // external one without emitting it twice.
-func collectDeclaredIDs(a *v2.Analysis) map[string]bool {
+func collectDeclaredIDs(a *schema.Analysis) map[string]bool {
 	ids := make(map[string]bool)
 	for _, m := range a.Application.SymbolTable {
 		moduleDeclared(m, ids)
@@ -461,9 +461,9 @@ func collectDeclaredIDs(a *v2.Analysis) map[string]bool {
 }
 
 // moduleDeclared adds the type and callable ids that module m declares to into.
-func moduleDeclared(m v2.Module, into map[string]bool) {
-	var walkCallable func(c v2.Callable)
-	walkCallable = func(c v2.Callable) {
+func moduleDeclared(m schema.Module, into map[string]bool) {
+	var walkCallable func(c schema.Callable)
+	walkCallable = func(c schema.Callable) {
 		into[c.ID] = true
 		for _, inner := range c.Callables {
 			walkCallable(inner)
@@ -484,7 +484,7 @@ func moduleDeclared(m v2.Module, into map[string]bool) {
 
 // spanLine is a span's start or end line as a node property, nil (pruned) for the
 // span-less synthetic nodes. Lines are 1-based, so a zero span is the absent one.
-func spanLine(s v2.Span, start bool) Value {
+func spanLine(s schema.Span, start bool) Value {
 	if s.Start[0] == 0 && s.End[0] == 0 {
 		return nil
 	}
@@ -497,7 +497,7 @@ func spanLine(s v2.Span, start bool) Value {
 // spanJSON flattens a span to a compact JSON string property. (A span is a
 // nested map, which Neo4j cannot store as a property, so it rides as *_json —
 // the same approach the siblings use for variant-shaped fields.)
-func spanJSON(s v2.Span) Value {
+func spanJSON(s schema.Span) Value {
 	data, err := json.Marshal(s)
 	if err != nil {
 		return nil
@@ -562,8 +562,8 @@ func lastSegment(id string) string {
 
 // bodySpanJSON is spanJSON for a body node, nil for the span-less synthetic
 // @entry / @exit (L3), whose JSON node has no span either.
-func bodySpanJSON(s v2.Span) Value {
-	if s == (v2.Span{}) {
+func bodySpanJSON(s schema.Span) Value {
+	if s == (schema.Span{}) {
 		return nil
 	}
 	return spanJSON(s)

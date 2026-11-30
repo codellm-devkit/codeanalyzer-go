@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 )
 
@@ -20,7 +20,7 @@ func TestStream_EqualsEmit(t *testing.T) {
 		s := Open(fx.app, testIdentity(name), fx.dir, 4, "gate-test", 3, fx.res, fx.sdg)
 		for range 2 { // the second walk must give the same modules
 			got := *s.Envelope()
-			got.Application.SymbolTable = map[string]v2.Module{}
+			got.Application.SymbolTable = map[string]schema.Module{}
 			for k, m := range s.Modules() {
 				got.Application.SymbolTable[k] = m
 			}

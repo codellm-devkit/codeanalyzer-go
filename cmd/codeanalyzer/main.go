@@ -6,7 +6,7 @@ package main
 
 import (
 	"fmt"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,7 +17,7 @@ import (
 	"github.com/codellm-devkit/codeanalyzer-go/internal/core"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/neo4j"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -38,7 +38,7 @@ func rootCmd() *cobra.Command {
 		inputPath     string
 		outputDir     string
 		format        string
-		emit          string
+		projection    string
 		appName       string
 		namespace     string
 		level         int
@@ -80,7 +80,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 			// analysis path below but is ALWAYS full-depth, so an explicit
 			// -a/--analysis-level alongside it is a flag error (the level gate
 			// applies to the JSON path only).
-			emitTarget := options.EmitTarget(emit)
+			emitTarget := options.EmitTarget(projection)
 			switch emitTarget {
 			case options.EmitJSON:
 				if err := validateAnalysisLevel(level); err != nil {
@@ -104,7 +104,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 				}
 				// Force full depth: the graph carries every implemented
 				// level's facts in both projections. (Output is always the
-				// canonical v2 tree.) L4 is whole-program, so a targeted run
+				// canonical tree.) L4 is whole-program, so a targeted run
 				// projects at L3 and says so.
 				level = int(options.LevelSDG)
 				if len(targetFiles) > 0 {
@@ -123,7 +123,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 				cmd.Println("wrote " + path)
 				return nil
 			default:
-				return fmt.Errorf("unsupported --emit target %q; supported: json, neo4j, schema", emit)
+				return fmt.Errorf("unsupported --emit target %q; supported: json, neo4j, schema", projection)
 			}
 
 			if inputPath == "" {
@@ -165,7 +165,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 			if cmd.Flags().Changed("namespace") {
 				ns = &namespace
 			}
-			identity, err := v2.ResolveIdentity(appName, ns)
+			identity, err := schema.ResolveIdentity(appName, ns)
 			if err != nil {
 				return err
 			}
@@ -173,7 +173,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 				InputPath: inputPath,
 				OutputDir: outputDir,
 				Format:    format,
-				Emit:      options.EmitTarget(emit),
+				Emit:      options.EmitTarget(projection),
 				AppName:   appName, Namespace: ns,
 				Level:           options.AnalysisLevel(level),
 				Strict:          strict,
@@ -200,12 +200,12 @@ via CLDK(language="go").analysis(project_path=...).`,
 			}
 			utils.LogMemory("analysis")
 
-			// Neo4j projection: stream the canonical v2 payload (the SAME modules
+			// Neo4j projection: stream the canonical payload (the SAME modules
 			// the JSON path emits) one module at a time into the projection, so
 			// the full tree is never held (#59). --neo4j-uri set → live Bolt push;
 			// absent → a graph.cypher snapshot in the output dir.
 			if emitTarget == options.EmitNeo4j {
-				src := v2emit.Open(app, identity, opts.InputPath, int(opts.Level), opts.AnalyzerVersion, core.KLimit(opts), analyzer.L3(), analyzer.L4())
+				src := emit.Open(app, identity, opts.InputPath, int(opts.Level), opts.AnalyzerVersion, core.KLimit(opts), analyzer.L3(), analyzer.L4())
 				boltCfg := neo4j.BoltConfig{
 					URI:      opts.Neo4jURI,
 					User:     opts.Neo4jUser,
@@ -239,7 +239,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 	f.StringVarP(&inputPath, "input", "i", "", "Project root to analyze (required)")
 	f.StringVarP(&outputDir, "output", "o", "", "Output directory for analysis.json (default: stdout)")
 	f.StringVarP(&format, "format", "f", "json", "Output format: json|msgpack")
-	f.StringVar(&emit, "emit", "json", "Output projection: json|neo4j|schema")
+	f.StringVar(&projection, "emit", "json", "Output projection: json|neo4j|schema")
 	f.StringVar(&namespace, "namespace", "", "Identity namespace (default: application name)")
 	f.StringVar(&appName, "app-name", "",
 		"Application anchor name for can:// ids and Neo4j :Application (default: input dir name)")

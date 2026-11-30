@@ -8,19 +8,19 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/core"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // Shared analysis results, populated once in TestMain and reused across all tests.
 // Caching tests are excluded: they must exercise the caching machinery themselves.
 var (
-	sharedGreeterL1      *schema.GoApplication // greeter, symbol-table only
-	sharedGreeterL2      *schema.GoApplication // greeter, full call-graph
-	sharedMultipackageL1 *schema.GoApplication // multipackage, symbol-table only
-	sharedMultipackageL2 *schema.GoApplication // multipackage, full call-graph
-	sharedGenericsL1     *schema.GoApplication // generics, symbol-table only
-	sharedChiL2          *schema.GoApplication // chi (external dep), full call-graph
+	sharedGreeterL1      *model.GoApplication // greeter, symbol-table only
+	sharedGreeterL2      *model.GoApplication // greeter, full call-graph
+	sharedMultipackageL1 *model.GoApplication // multipackage, symbol-table only
+	sharedMultipackageL2 *model.GoApplication // multipackage, full call-graph
+	sharedGenericsL1     *model.GoApplication // generics, symbol-table only
+	sharedChiL2          *model.GoApplication // chi (external dep), full call-graph
 )
 
 func TestMain(m *testing.M) {
@@ -42,7 +42,7 @@ func runTestMain(m *testing.M) int {
 		name  string
 		path  string
 		level options.AnalysisLevel
-		dst   **schema.GoApplication
+		dst   **model.GoApplication
 	}
 
 	for _, f := range []fixture{

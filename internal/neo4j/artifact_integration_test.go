@@ -8,7 +8,7 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // Live tests for the artifact reconcile (#70, Q4–Q6). Each builds a real
@@ -17,17 +17,17 @@ import (
 // withRepo returns a with the artifacts named by paths (go.mod and go.sum are
 // always there) and the dependencies named by deps, each declared in go.mod
 // and locked in go.sum.
-func withRepo(t *testing.T, paths []string, deps []string) *v2.Analysis {
+func withRepo(t *testing.T, paths []string, deps []string) *schema.Analysis {
 	t.Helper()
 	a := buildMultipackageL2(t)
 	app := a.Application.ID
-	a.Application.Artifacts = map[string]v2.Artifact{}
+	a.Application.Artifacts = map[string]schema.Artifact{}
 	for _, p := range append([]string{"go.mod", "go.sum"}, paths...) {
-		a.Application.Artifacts[p] = v2.Artifact{ID: app + "/artifact/" + p, Kind: "artifact", Path: p, Format: "text", Extraction: "none"}
+		a.Application.Artifacts[p] = schema.Artifact{ID: app + "/artifact/" + p, Kind: "artifact", Path: p, Format: "text", Extraction: "none"}
 	}
 	a.Application.Dependencies = nil
 	for _, d := range deps {
-		a.Application.Dependencies = append(a.Application.Dependencies, v2.Dependency{
+		a.Application.Dependencies = append(a.Application.Dependencies, schema.Dependency{
 			Name: d, Ecosystem: "golang", Spec: "v1.0.0", Kind: "runtime", Direct: true,
 			LockedVersion: "v1.0.0", LockedIn: app + "/artifact/go.sum", DeclaredIn: app + "/artifact/go.mod",
 			Prov: []string{"declared", "lockfile"},
@@ -36,7 +36,7 @@ func withRepo(t *testing.T, paths []string, deps []string) *v2.Analysis {
 	return a
 }
 
-func pushIT(t *testing.T, ctx context.Context, a *v2.Analysis, cfg BoltConfig) {
+func pushIT(t *testing.T, ctx context.Context, a *schema.Analysis, cfg BoltConfig) {
 	t.Helper()
 	if _, _, err := PushBolt(ctx, treeSource(a), cfg); err != nil {
 		t.Fatalf("push: %v", err)
@@ -61,7 +61,7 @@ func countIT(t *testing.T, ctx context.Context, cfg BoltConfig, q string, params
 // the DECLARES_DEPENDENCY and LOCKS edges to golang.org/x/text.
 func repoState(t *testing.T, ctx context.Context, cfg BoltConfig, app string) (config, declares, locks int) {
 	t.Helper()
-	p := map[string]any{"cfg": app + "/artifact/config.yaml", "pkg": v2.PackageID("golang", "golang.org/x/text")}
+	p := map[string]any{"cfg": app + "/artifact/config.yaml", "pkg": schema.PackageID("golang", "golang.org/x/text")}
 	config = countIT(t, ctx, cfg, "MATCH (n:Artifact {id: $cfg}) RETURN count(n)", p)
 	declares = countIT(t, ctx, cfg, "MATCH (:Artifact)-[r:DECLARES_DEPENDENCY]->(:Package {id: $pkg}) RETURN count(r)", p)
 	locks = countIT(t, ctx, cfg, "MATCH (:Artifact)-[r:LOCKS]->(:Package {id: $pkg}) RETURN count(r)", p)
@@ -83,7 +83,7 @@ func seed(t *testing.T, ctx context.Context, cfg BoltConfig) string {
 }
 
 // after is the "after" state: config.yaml deleted, golang.org/x/text removed.
-func after(t *testing.T) *v2.Analysis {
+func after(t *testing.T) *schema.Analysis {
 	return withRepo(t, nil, []string{"github.com/gorilla/mux"})
 }
 

@@ -1,14 +1,14 @@
-package v2emit
+package emit
 
 import (
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 )
 
-// sigIndex maps a v1 callable signature to its v2 can:// callable id.
+// sigIndex maps a model callable signature to its can:// callable id.
 //
-// v1 identifies every callable by its signatureOf() string and uses that string
-// as call-graph edge endpoints and as a call site's backfilled callee. v2
+// The model identifies every callable by its signatureOf() string and uses that string
+// as call-graph edge endpoints and as a call site's backfilled callee. The output
 // addresses callables by durable can:// id. The L2 refinement therefore needs a
 // signature→id translation: this index is built in one pass over the same tree
 // the emitter walks, using the SAME id builders emitCallable uses, so an id here
@@ -44,13 +44,13 @@ type sigPathKey struct {
 // buildSigIndex walks the symbol table and records, for every callable
 // (functions, methods, and nested closures), signature → can:// id. It mirrors
 // emitModule/emitType/emitCallable's parent-id computation exactly.
-func buildSigIndex(appID string, symbolTable map[string]schema.GoFile) sigIndex {
+func buildSigIndex(appID string, symbolTable map[string]model.GoFile) sigIndex {
 	idx := sigIndex{
 		bySig:     make(map[string]string),
 		bySigPath: make(map[sigPathKey]string),
 	}
 	for relPath, file := range symbolTable {
-		modID := v2.ModuleID(appID, relPath)
+		modID := schema.ModuleID(appID, relPath)
 		for _, fn := range file.Functions {
 			idx.addCallable(modID, relPath, fn)
 		}
@@ -66,22 +66,22 @@ func buildSigIndex(appID string, symbolTable map[string]schema.GoFile) sigIndex 
 // methodParentID is the id a method nests under. A method declared in its
 // receiver type's file nests under that type's id. A method declared in another
 // file nests under the same type in the DECLARING file's module, so its id names
-// where the method is written (spec v2-go-ids § Amendment). The JSON node itself
+// where the method is written (spec go-ids § Amendment). The JSON node itself
 // stays in the receiver type's callables{}; only its id moves. modRel is the
 // receiver's module (the file the type lives in).
-func methodParentID(appID, modRel string, t schema.GoType, c schema.GoCallable) string {
+func methodParentID(appID, modRel string, t model.GoType, c model.GoCallable) string {
 	mod := modRel
 	if c.Path != "" {
 		mod = c.Path
 	}
-	return v2.TypeID(v2.ModuleID(appID, mod), t.Signature)
+	return schema.TypeID(schema.ModuleID(appID, mod), t.Signature)
 }
 
 // addCallable records one callable and recurses into its closures, matching the
 // id nesting emitCallable produces. relPath is the module file this callable is
 // reached through; it keys the disambiguating (signature,path) entry.
-func (idx sigIndex) addCallable(parentID, relPath string, c schema.GoCallable) {
-	callID := v2.CallableID(parentID, c.Signature)
+func (idx sigIndex) addCallable(parentID, relPath string, c model.GoCallable) {
+	callID := schema.CallableID(parentID, c.Signature)
 
 	// Flat entry: deterministic on collision — keep the lexicographically
 	// smallest id so a repeated signature (package-level init) resolves to a
@@ -107,7 +107,7 @@ func (idx sigIndex) addCallable(parentID, relPath string, c schema.GoCallable) {
 	}
 }
 
-// idFor returns the can:// id for a v1 signature, or ("", false) when the
+// idFor returns the can:// id for a model signature, or ("", false) when the
 // signature names a callable outside the project (stdlib/external) — those
 // resolve to no in-tree node and must not become an edge endpoint. For a
 // signature shared by multiple callables (package-level init) it returns the

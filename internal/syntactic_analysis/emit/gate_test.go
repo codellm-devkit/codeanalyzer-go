@@ -1,9 +1,9 @@
-package v2emit
+package emit
 
-// L1 conformance gate for the v2 emitter.
+// L1 conformance gate for the emitter.
 //
 // This is the fixture gate the codeanalyzer-backend ladder requires before L1
-// advances: it locks the v2 L1 OUTPUT SHAPE against a known multi-file fixture,
+// advances: it locks the L1 OUTPUT SHAPE against a known multi-file fixture,
 // asserting concrete values (not just "a key exists") for every item on the L1
 // coverage checklist in
 // designing-cldk-changes/references/testing-and-validation.md:
@@ -16,7 +16,7 @@ package v2emit
 //   - a language-specific call flag (is_goroutine on `go w.execute(...)`)
 //   - the sanctioned callee:null refinement slot present at L1
 //   - can:// durable ids at module/type/callable depth
-//   - the SUPERSET gate: every v1 fact survives into v2 modulo sanctioned drops
+//   - the SUPERSET gate: every model fact survives into the output modulo sanctioned drops
 //     (is_constructor_call is dropped; per-node `code` folds into module.source).
 //
 // If any of these regress, this gate fails and the level does not advance.
@@ -29,8 +29,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
@@ -46,10 +46,10 @@ func multipackageDir(t *testing.T) string {
 	return abs
 }
 
-// buildMultipackageV2 runs the real symbol-table builder over the multipackage
-// fixture and emits the v2 L1 payload. skipTests=true keeps *_test.go out so the
+// buildMultipackage runs the real symbol-table builder over the multipackage
+// fixture and emits the L1 payload. skipTests=true keeps *_test.go out so the
 // module set is deterministic.
-func buildMultipackageV2(t *testing.T) *v2.Analysis {
+func buildMultipackage(t *testing.T) *schema.Analysis {
 	t.Helper()
 	dir := multipackageDir(t)
 	b := syntactic_analysis.NewSymbolTableBuilder(dir)
@@ -57,12 +57,12 @@ func buildMultipackageV2(t *testing.T) *v2.Analysis {
 	if err != nil {
 		t.Fatalf("symbol table build failed: %v", err)
 	}
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: []schema.GoCallEdge{}}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: []model.GoCallEdge{}}
 	return Emit(app, testIdentity("multipackage"), dir, 1, "gate-test", 0, nil, nil)
 }
 
 // mustModule fetches a module by relative path or fails.
-func mustModule(t *testing.T, out *v2.Analysis, rel string) v2.Module {
+func mustModule(t *testing.T, out *schema.Analysis, rel string) schema.Module {
 	t.Helper()
 	mod, ok := out.Application.SymbolTable[rel]
 	if !ok {
@@ -74,7 +74,7 @@ func mustModule(t *testing.T, out *v2.Analysis, rel string) v2.Module {
 // TestGateL1_ModuleSet locks the exact multi-file compilation unit: the four
 // non-test source files, each a module keyed by its relative path.
 func TestGateL1_ModuleSet(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 
 	want := []string{
 		"main.go",
@@ -104,7 +104,7 @@ func TestGateL1_ModuleSet(t *testing.T) {
 // TestGateL1_InterfaceKind locks the Processor interface: is_interface collapses
 // into kind=interface, and its method resolves as a callable under the type.
 func TestGateL1_InterfaceKind(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 	worker := mustModule(t, out, "worker/worker.go")
 
 	proc, ok := worker.Types["Processor"]
@@ -131,7 +131,7 @@ func TestGateL1_InterfaceKind(t *testing.T) {
 // TestGateL1_ExportedAndUnexported locks that both an exported (Run) and an
 // unexported (execute) method survive, each a method callable under Worker.
 func TestGateL1_ExportedAndUnexported(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 	worker := mustModule(t, out, "worker/worker.go")
 
 	wtype, ok := worker.Types["Worker"]
@@ -156,7 +156,7 @@ func TestGateL1_ExportedAndUnexported(t *testing.T) {
 // TestGateL1_VariadicParameter locks the variadic-parameter fact:
 // Combine(results ...Result) → is_variadic=true on the sole parameter.
 func TestGateL1_VariadicParameter(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 	worker := mustModule(t, out, "worker/worker.go")
 
 	const combineID = "example.com/multipackage/worker.Combine"
@@ -176,7 +176,7 @@ func TestGateL1_VariadicParameter(t *testing.T) {
 // contains `go w.execute(...)`, which must surface as a body call node with
 // is_goroutine=true AND callee null at L1.
 func TestGateL1_GoroutineCallNode(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 	worker := mustModule(t, out, "worker/worker.go")
 
 	run, ok := worker.Types["Worker"].Callables["example.com/multipackage/worker.Worker.Run"]
@@ -207,14 +207,14 @@ func TestGateL1_GoroutineCallNode(t *testing.T) {
 // calling into server/ and worker/) is present as its own module with body call
 // nodes — the compilation unit spans packages, not a single file.
 func TestGateL1_CrossPackageStructure(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 	main := mustModule(t, out, "main.go")
 
 	if main.Package != "main" {
 		t.Errorf("main.go package = %q, want main", main.Package)
 	}
 	// main() drives the cross-package calls; its body must carry call nodes.
-	var mainFn v2.Callable
+	var mainFn schema.Callable
 	found := false
 	for _, fn := range main.Functions {
 		if strings.HasSuffix(fn.Signature, ".main") {
@@ -242,7 +242,7 @@ func TestGateL1_CrossPackageStructure(t *testing.T) {
 // the method text — the check that regressed to "" before the fix (empty span
 // against the wrong file's source).
 func TestGateL1_CrossFileMethodSourceFile(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 
 	// Server's type node lives in server/server.go.
 	server := mustModule(t, out, "server/server.go")
@@ -290,10 +290,10 @@ func TestGateL1_CrossFileMethodSourceFile(t *testing.T) {
 
 // TestGateL1_Envelope locks the manifest envelope at L1.
 func TestGateL1_Envelope(t *testing.T) {
-	out := buildMultipackageV2(t)
+	out := buildMultipackage(t)
 
-	if out.SchemaVersion != v2.SchemaVersion {
-		t.Errorf("schema_version = %q, want %q", out.SchemaVersion, v2.SchemaVersion)
+	if out.SchemaVersion != schema.SchemaVersion {
+		t.Errorf("schema_version = %q, want %q", out.SchemaVersion, schema.SchemaVersion)
 	}
 	if out.Language != "go" {
 		t.Errorf("language = %q, want go", out.Language)
@@ -310,40 +310,40 @@ func TestGateL1_Envelope(t *testing.T) {
 	}
 }
 
-// TestGateL1_SupersetOfV1 is the superset gate: every v1 fact must survive into
-// v2 modulo the sanctioned drops. It walks the SAME v1 model the emitter walked
-// and asserts each callable/type/function reappears in v2, and that the
+// TestGateL1_SupersetOfModel is the superset gate: every model fact must survive into
+// the output modulo the sanctioned drops. It walks the SAME model the emitter walked
+// and asserts each callable/type/function reappears in the output, and that the
 // sanctioned drops are gone from the serialized payload.
-func TestGateL1_SupersetOfV1(t *testing.T) {
+func TestGateL1_SupersetOfModel(t *testing.T) {
 	dir := multipackageDir(t)
 	b := syntactic_analysis.NewSymbolTableBuilder(dir)
 	st, err := b.Build(nil, true)
 	if err != nil {
 		t.Fatalf("symbol table build failed: %v", err)
 	}
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: []schema.GoCallEdge{}}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: []model.GoCallEdge{}}
 	out := Emit(app, testIdentity("multipackage"), dir, 1, "gate-test", 0, nil, nil)
 
-	// Every v1 file, type, method and function reappears in v2.
+	// Every model file, type, method and function reappears in the output.
 	for rel, v1file := range st {
 		mod, ok := out.Application.SymbolTable[rel]
 		if !ok {
-			t.Errorf("v1 file %q dropped from v2 symbol_table", rel)
+			t.Errorf("model file %q dropped from the output symbol_table", rel)
 			continue
 		}
 		for name := range v1file.Types {
 			if _, ok := mod.Types[name]; !ok {
-				t.Errorf("%s: v1 type %q dropped from v2", rel, name)
+				t.Errorf("%s: model type %q dropped from the output", rel, name)
 			}
 			for msig := range v1file.Types[name].Methods {
 				if _, ok := mod.Types[name].Callables[msig]; !ok {
-					t.Errorf("%s: v1 method %q dropped from v2 type %q", rel, msig, name)
+					t.Errorf("%s: model method %q dropped from output type %q", rel, msig, name)
 				}
 			}
 		}
 		for sig := range v1file.Functions {
 			if _, ok := mod.Functions[sig]; !ok {
-				t.Errorf("%s: v1 function %q dropped from v2", rel, sig)
+				t.Errorf("%s: model function %q dropped from the output", rel, sig)
 			}
 		}
 	}
@@ -354,7 +354,7 @@ func TestGateL1_SupersetOfV1(t *testing.T) {
 		t.Fatalf("marshal failed: %v", err)
 	}
 	if strings.Contains(string(data), `"is_constructor_call"`) {
-		t.Error("v2 payload should not carry the dropped is_constructor_call")
+		t.Error("the payload should not carry the dropped is_constructor_call")
 	}
 	// The sanctioned callee:null slot must be present at L1.
 	if !strings.Contains(string(data), `"callee":null`) {
@@ -373,8 +373,8 @@ func contains(ss []string, want string) bool {
 
 // ─── L1 fixes: type kinds, defer marker, co-positioned calls ─────────────────
 
-// buildDataflowL1V2 emits the L1 payload for the testdata/dataflow fixture.
-func buildDataflowL1V2(t *testing.T) *v2.Analysis {
+// buildDataflowL1 emits the L1 payload for the testdata/dataflow fixture.
+func buildDataflowL1(t *testing.T) *schema.Analysis {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
 	dir, err := filepath.Abs(filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "testdata", "dataflow"))
@@ -386,12 +386,12 @@ func buildDataflowL1V2(t *testing.T) *v2.Analysis {
 	if err != nil {
 		t.Fatalf("symbol table build failed: %v", err)
 	}
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: []schema.GoCallEdge{}}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: []model.GoCallEdge{}}
 	return Emit(app, testIdentity("dataflow"), dir, 1, "gate-test", 0, nil, nil)
 }
 
 func TestGateL1_TypeKindsAliasAndDefined(t *testing.T) {
-	mod := mustModule(t, buildDataflowL1V2(t), "l1/l1.go")
+	mod := mustModule(t, buildDataflowL1(t), "l1/l1.go")
 	want := map[string]string{"Celsius": "defined", "Alias": "alias", "S": "struct",
 		"Base": "struct", "MyErr": "struct", "I1": "interface", "I2": "interface"}
 	for name, kind := range want {
@@ -407,7 +407,7 @@ func TestGateL1_TypeKindsAliasAndDefined(t *testing.T) {
 }
 
 // functionByName finds a package-level function node by name.
-func functionByName(t *testing.T, mod v2.Module, name string) v2.Callable {
+func functionByName(t *testing.T, mod schema.Module, name string) schema.Callable {
 	t.Helper()
 	for sig, c := range mod.Functions {
 		if strings.HasSuffix(sig, "."+name) {
@@ -415,11 +415,11 @@ func functionByName(t *testing.T, mod v2.Module, name string) v2.Callable {
 		}
 	}
 	t.Fatalf("function %q missing; have %v", name, keys(mod.Functions))
-	return v2.Callable{}
+	return schema.Callable{}
 }
 
 func TestGateL1_DeferredCallNode(t *testing.T) {
-	d := functionByName(t, mustModule(t, buildDataflowL1V2(t), "l1/l1.go"), "D")
+	d := functionByName(t, mustModule(t, buildDataflowL1(t), "l1/l1.go"), "D")
 	var deferred, goroutine int
 	for _, n := range d.Body {
 		if n.Kind != "call" {
@@ -441,7 +441,7 @@ func TestGateL1_DeferredCallNode(t *testing.T) {
 }
 
 func TestGateL1_CoPositionedCallsBothKept(t *testing.T) {
-	c := functionByName(t, mustModule(t, buildDataflowL1V2(t), "l1/l1.go"), "Chain")
+	c := functionByName(t, mustModule(t, buildDataflowL1(t), "l1/l1.go"), "Chain")
 	if len(c.Body) != 2 {
 		t.Fatalf("Chain body has %d nodes, want 2: %v", len(c.Body), c.Body)
 	}
@@ -462,8 +462,8 @@ func TestGateL1_CoPositionedCallsBothKept(t *testing.T) {
 	}
 }
 
-// buildDataflowL2V2 emits the L2 payload (resolver run) for the dataflow fixture.
-func buildDataflowL2V2(t *testing.T) *v2.Analysis {
+// buildDataflowL2 emits the L2 payload (resolver run) for the dataflow fixture.
+func buildDataflowL2(t *testing.T) *schema.Analysis {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
 	dir, err := filepath.Abs(filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "testdata", "dataflow"))
@@ -477,7 +477,7 @@ func buildDataflowL2V2(t *testing.T) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges}
 	return Emit(app, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
 }
 
@@ -485,7 +485,7 @@ func buildDataflowL2V2(t *testing.T) *v2.Analysis {
 // (bare key) resolves to B and the inner s.A() (key /2) resolves to A; the call
 // graph has exactly the edges Chain->A and Chain->B.
 func TestGateL2_CoPositionedCallsResolveSeparately(t *testing.T) {
-	out := buildDataflowL2V2(t)
+	out := buildDataflowL2(t)
 	mod := mustModule(t, out, "l1/l1.go")
 	chain := functionByName(t, mod, "Chain")
 	s := mod.Types["S"]
@@ -536,15 +536,15 @@ func TestGateL2_CoPositionedCallsResolveSeparately(t *testing.T) {
 }
 
 // TestGateL1_BodyNodeIDs (R15): from L1 on, every body node carries its global
-// id, v2.GlobalOrdinal(callable id, local key) — Python parity (its
+// id, schema.GlobalOrdinal(callable id, local key) — Python parity (its
 // stamp_body_ids runs at L1) — and no parent (an L3 refinement).
 func TestGateL1_BodyNodeIDs(t *testing.T) {
-	out := buildDataflowL1V2(t)
+	out := buildDataflowL1(t)
 	checked := 0
-	var walk func(c v2.Callable)
-	walk = func(c v2.Callable) {
+	var walk func(c schema.Callable)
+	walk = func(c schema.Callable) {
 		for k, n := range c.Body {
-			if want := v2.GlobalOrdinal(c.ID, k); n.ID != want {
+			if want := schema.GlobalOrdinal(c.ID, k); n.ID != want {
 				t.Errorf("%s body %s id = %q, want %q", c.ID, k, n.ID, want)
 			}
 			if n.Parent != "" {
@@ -576,7 +576,7 @@ func TestGateL1_BodyNodeIDs(t *testing.T) {
 // call nodes with resolved callees and call_graph edges — evaluated in the
 // launching goroutine, so only the launched call carries is_goroutine.
 func TestGateL2_GoStatementArgumentCalls(t *testing.T) {
-	out := buildDataflowL2V2(t)
+	out := buildDataflowL2(t)
 	fn := functionByName(t, mustModule(t, out, "flow/flow.go"), "GoArgs")
 	for _, w := range []struct {
 		key, callee string
@@ -611,7 +611,7 @@ func TestGateL2_GoStatementArgumentCalls(t *testing.T) {
 	}
 }
 
-func anyEdgeFromTo(edges []v2.Edge, src, dst string) bool {
+func anyEdgeFromTo(edges []schema.Edge, src, dst string) bool {
 	for _, e := range edges {
 		if e.Src == src && e.Dst == dst {
 			return true
@@ -637,7 +637,7 @@ func TestGate_LineDirectiveSpansSliceToText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("symbol table build failed: %v", err)
 	}
-	out := Emit(&schema.GoApplication{SymbolTable: st, CallGraph: []schema.GoCallEdge{}}, testIdentity("dataflow"), dir, 1, "gate-test", 0, nil, nil)
+	out := Emit(&model.GoApplication{SymbolTable: st, CallGraph: []model.GoCallEdge{}}, testIdentity("dataflow"), dir, 1, "gate-test", 0, nil, nil)
 	const rel = "linedir/linedir.go"
 	mod := mustModule(t, out, rel)
 	calls := 0
@@ -647,7 +647,7 @@ func TestGate_LineDirectiveSpansSliceToText(t *testing.T) {
 		if c.Span.Bytes[0] >= c.Span.Bytes[1] || !strings.HasPrefix(text, "func "+fn.Name+"(") {
 			t.Errorf("callable %s: span %v slices to %q, want func %s(…", sig, c.Span, text, fn.Name)
 		}
-		keys := v2.CallBodyKeys(siteStarts(fn.CallSites))
+		keys := schema.CallBodyKeys(siteStarts(fn.CallSites))
 		for i, cs := range fn.CallSites {
 			n, ok := c.Body[keys[i]]
 			if !ok {
@@ -673,7 +673,7 @@ func TestGate_LineDirectiveSpansSliceToText(t *testing.T) {
 	}
 }
 
-func siteStarts(sites []schema.GoCallsite) [][2]int {
+func siteStarts(sites []model.GoCallsite) [][2]int {
 	pos := make([][2]int, len(sites))
 	for i, cs := range sites {
 		pos[i] = [2]int{cs.StartLine, cs.StartColumn}

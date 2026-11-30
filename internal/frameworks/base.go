@@ -8,7 +8,7 @@ package frameworks
 
 import (
 	"github.com/codellm-devkit/codeanalyzer-go/internal/analysis"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 // BaseEntrypointFinder is the abstract base for framework-specific entrypoint finders.
@@ -33,6 +33,6 @@ func (b BaseEntrypointFinder) Provides() []string { return []string{b.framework 
 func (b BaseEntrypointFinder) Requires() []string { return nil }
 
 // Run implements analysis.AnalysisPass — delegates to FindEntrypoints.
-func (b BaseEntrypointFinder) Run(app *schema.GoApplication, ctx analysis.AnalysisContext) (analysis.AnalysisResult, error) {
+func (b BaseEntrypointFinder) Run(app *model.GoApplication, ctx analysis.AnalysisContext) (analysis.AnalysisResult, error) {
 	return analysis.AnalysisResult{}, nil
 }

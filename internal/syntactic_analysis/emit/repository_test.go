@@ -1,9 +1,9 @@
-package v2emit
+package emit
 
 import (
 	"testing"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 // TestEmitRepository_LockedInIsTheLockfileArtifactID (#72): a locked
@@ -11,7 +11,7 @@ import (
 // declared_in points at its go.mod. An unlocked one has no locked_in.
 func TestEmitRepository_LockedInIsTheLockfileArtifactID(t *testing.T) {
 	const app = "can://app/app"
-	_, deps := emitRepository(app, &schema.RepositoryFacts{Dependencies: []schema.GoDependency{
+	_, deps := emitRepository(app, &model.RepositoryFacts{Dependencies: []model.GoDependency{
 		{Name: "github.com/gorilla/mux", LockedVersion: "v1.8.0", LockedIn: "go.sum", DeclaredIn: "go.mod"},
 		{Name: "golang.org/x/text", DeclaredIn: "go.mod"},
 	}})

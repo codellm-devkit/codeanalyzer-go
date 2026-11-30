@@ -1,8 +1,8 @@
-package v2emit
+package emit
 
 import (
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // l3Overlay merges dataflow.Run's side table into the emitted tree. on is
@@ -27,11 +27,11 @@ func newL3Overlay(maxLevel int, res map[dataflow.L3Key]dataflow.Result) l3Overla
 //     has no edges); a result node on an L1 key only contributes its Parent;
 //   - every other result node (the pruned set's statement, control and
 //     synthetic nodes) is added with its span from Pos/End and its ID =
-//     v2.GlobalOrdinal(c.ID, key), the rule emitBody applies to the L1 nodes
+//     schema.GlobalOrdinal(c.ID, key), the rule emitBody applies to the L1 nodes
 //     (R15), so the id field is uniform at every level.
 //
 // Run works on local keys only; ids are minted here and in emitBody.
-func (o l3Overlay) apply(c *v2.Callable, li *lineIndex, key dataflow.L3Key) {
+func (o l3Overlay) apply(c *schema.Callable, li *lineIndex, key dataflow.L3Key) {
 	if !o.on {
 		return
 	}
@@ -43,20 +43,20 @@ func (o l3Overlay) apply(c *v2.Callable, li *lineIndex, key dataflow.L3Key) {
 				continue
 			}
 			bn := l3BodyNode(n, li)
-			bn.ID = v2.GlobalOrdinal(c.ID, n.Key)
+			bn.ID = schema.GlobalOrdinal(c.ID, n.Key)
 			c.Body[n.Key] = bn
 		}
-		c.Cfg = make([]v2.CfgEdge, len(r.Cfg))
+		c.Cfg = make([]schema.CfgEdge, len(r.Cfg))
 		for i, e := range r.Cfg {
-			c.Cfg[i] = v2.CfgEdge{Src: e.Src, Dst: e.Dst, Kind: e.Kind}
+			c.Cfg[i] = schema.CfgEdge{Src: e.Src, Dst: e.Dst, Kind: e.Kind}
 		}
-		c.Cdg = make([]v2.CdgEdge, len(r.Cdg))
+		c.Cdg = make([]schema.CdgEdge, len(r.Cdg))
 		for i, e := range r.Cdg {
-			c.Cdg[i] = v2.CdgEdge{Src: e.Src, Dst: e.Dst}
+			c.Cdg[i] = schema.CdgEdge{Src: e.Src, Dst: e.Dst}
 		}
-		c.Ddg = make([]v2.DdgEdge, len(r.Ddg))
+		c.Ddg = make([]schema.DdgEdge, len(r.Ddg))
 		for i, e := range r.Ddg {
-			c.Ddg[i] = v2.DdgEdge{Src: e.Src, Dst: e.Dst, Var: e.Var, Prov: []string{"ssa"}} // own slice per edge: no aliasing
+			c.Ddg[i] = schema.DdgEdge{Src: e.Src, Dst: e.Dst, Var: e.Var, Prov: []string{"ssa"}} // own slice per edge: no aliasing
 		}
 	}
 }
@@ -66,8 +66,8 @@ func (o l3Overlay) apply(c *v2.Callable, li *lineIndex, key dataflow.L3Key) {
 // call L1 did not key — impossible once Run paired every body call with an
 // L1 key by Lparen (a unit with an unpaired call gets no L3 result) — and
 // keeps the call shape with a null callee.
-func l3BodyNode(n dataflow.Node, li *lineIndex) v2.BodyNode {
-	bn := v2.BodyNode{Kind: string(n.Kind), Parent: n.Parent}
+func l3BodyNode(n dataflow.Node, li *lineIndex) schema.BodyNode {
+	bn := schema.BodyNode{Kind: string(n.Kind), Parent: n.Parent}
 	if n.Kind != dataflow.KindEntry && n.Kind != dataflow.KindExit {
 		bn.Span = colSpan(li, n.StartLC[0], n.StartLC[1], n.EndLC[0], n.EndLC[1])
 		bn.StartLine, bn.EndLine = bn.Span.Start[0], bn.Span.End[0]

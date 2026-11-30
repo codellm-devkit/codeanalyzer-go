@@ -1,15 +1,15 @@
-// Package v2emit transforms the v1 in-memory model (internal/schema) into the
-// v2 canonical schema (internal/schema/v2). It is an EMISSION layer only: it
+// Package emit transforms the in-memory model (internal/model) into the
+// canonical schema (internal/schema). It is an EMISSION layer only: it
 // computes no new facts beyond source byte offsets, it just re-serializes what
 // the parser/resolver already produced into the additive-tree shape.
 //
-// The one genuinely new datum is span byte offsets. The v1 model records
+// The one genuinely new datum is span byte offsets. The model records
 // line/col but not UTF-8 byte offsets (and only line-level positions for
-// callables/types). Rather than change the v1 model, the emitter reads each
+// callables/types). Rather than change the model, the emitter reads each
 // file's source once and derives byte offsets from the existing line/col
 // positions via a lineIndex. That same source string is emitted once per module
 // as module.source, off which every node's text slices.
-package v2emit
+package emit
 
 // lineIndex maps 1-based (line, col) positions in a source file to UTF-8 byte
 // offsets. Built once per file. Columns are byte columns within the line, which
@@ -62,7 +62,7 @@ func (li *lineIndex) offset(line, col int) int {
 
 // lineEndOffset returns the byte offset of the end of a 1-based line: the
 // position just before its terminating '\n' (or end of file for the last line).
-// Used to give a line-only position (no column in the v1 model) a precise end.
+// Used to give a line-only position (no column in the model) a precise end.
 func (li *lineIndex) lineEndOffset(line int) int {
 	if line < 1 || len(li.lineStart) == 0 {
 		return 0

@@ -1,11 +1,11 @@
-package v2emit
+package emit
 
-// L2 conformance gate for the v2 emitter.
+// L2 conformance gate for the emitter.
 //
 // L2 is a pure refinement over L1: it backfills the callee null->id slot and
 // emits the call_graph edge list, both endpoints callable ids. This gate builds
 // the multipackage fixture through the REAL resolver (the same wiring the
-// analyzer uses at -a 2), emits v2, and asserts every item on the L2 checklist
+// analyzer uses at -a 2), emits, and asserts every item on the L2 checklist
 // in designing-cldk-changes/references/testing-and-validation.md:
 //
 //   - no dangling endpoints — every edge src/dst is a real callable id
@@ -23,15 +23,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
 
 // buildMultipackageL2 builds the fixture AND runs the resolver, so the emitted
-// v2 payload carries L2 facts (backfilled callees, call_graph edges).
-func buildMultipackageL2(t *testing.T) *v2.Analysis {
+// payload carries L2 facts (backfilled callees, call_graph edges).
+func buildMultipackageL2(t *testing.T) *schema.Analysis {
 	t.Helper()
 	dir := multipackageDir(t)
 	b := syntactic_analysis.NewSymbolTableBuilder(dir)
@@ -41,15 +41,15 @@ func buildMultipackageL2(t *testing.T) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st) // mutates st in place: backfills callee_signature
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	return Emit(app, testIdentity("multipackage"), dir, 2, "gate-test", 0, nil, nil)
 }
 
 // allCallableIDs collects every callable/type id in the emitted tree.
-func allCallableIDs(out *v2.Analysis) map[string]bool {
+func allCallableIDs(out *schema.Analysis) map[string]bool {
 	ids := map[string]bool{}
-	var walk func(c v2.Callable)
-	walk = func(c v2.Callable) {
+	var walk func(c schema.Callable)
+	walk = func(c schema.Callable) {
 		ids[c.ID] = true
 		for _, inner := range c.Callables {
 			walk(inner)
@@ -150,7 +150,7 @@ func TestGateL2_CrossPackageEdge(t *testing.T) {
 
 // TestGateL2_CalleeBackfilled locks the refinement: the goroutine call site in
 // Worker.Run has its callee backfilled to Worker.execute's can:// id (not null,
-// not the raw v1 signature).
+// not the raw signature).
 func TestGateL2_CalleeBackfilled(t *testing.T) {
 	out := buildMultipackageL2(t)
 	ids := allCallableIDs(out)
@@ -189,12 +189,12 @@ func TestGateL2_SupersetOfL1(t *testing.T) {
 		t.Fatalf("symbol table build failed: %v", err)
 	}
 	// L1 snapshot BEFORE the resolver mutates call sites.
-	l1 := Emit(&schema.GoApplication{SymbolTable: st, CallGraph: nil}, testIdentity("multipackage"), dir, 1, "gate-test", 0, nil, nil)
+	l1 := Emit(&model.GoApplication{SymbolTable: st, CallGraph: nil}, testIdentity("multipackage"), dir, 1, "gate-test", 0, nil, nil)
 
 	// Now run the resolver (mutates st) and emit L2.
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	l2 := Emit(&schema.GoApplication{SymbolTable: st, CallGraph: edges}, testIdentity("multipackage"), dir, 2, "gate-test", 0, nil, nil)
+	l2 := Emit(&model.GoApplication{SymbolTable: st, CallGraph: edges}, testIdentity("multipackage"), dir, 2, "gate-test", 0, nil, nil)
 
 	if len(l1.Application.SymbolTable) != len(l2.Application.SymbolTable) {
 		t.Fatalf("module count changed L1->L2: %d vs %d",
@@ -218,7 +218,7 @@ func TestGateL2_SupersetOfL1(t *testing.T) {
 
 // assertCallablesEqualModuloCallee checks two callable maps are identical except
 // that a body node's callee may have gone from null (L1) to a non-null id (L2).
-func assertCallablesEqualModuloCallee(t *testing.T, where string, a, b map[string]v2.Callable) {
+func assertCallablesEqualModuloCallee(t *testing.T, where string, a, b map[string]schema.Callable) {
 	t.Helper()
 	if len(a) != len(b) {
 		t.Errorf("%s: callable count changed L1->L2: %d vs %d", where, len(a), len(b))
@@ -251,10 +251,10 @@ func assertCallablesEqualModuloCallee(t *testing.T, where string, a, b map[strin
 	}
 }
 
-func anyCallNodeHasCallee(out *v2.Analysis, id string) bool {
+func anyCallNodeHasCallee(out *schema.Analysis, id string) bool {
 	found := false
-	var walk func(c v2.Callable)
-	walk = func(c v2.Callable) {
+	var walk func(c schema.Callable)
+	walk = func(c schema.Callable) {
 		for _, n := range c.Body {
 			if n.Callee != nil && *n.Callee == id {
 				found = true
@@ -277,7 +277,7 @@ func anyCallNodeHasCallee(out *v2.Analysis, id string) bool {
 	return found
 }
 
-func anyEdgeTo(edges []v2.Edge, dst string) bool {
+func anyEdgeTo(edges []schema.Edge, dst string) bool {
 	for _, e := range edges {
 		if e.Dst == dst {
 			return true
@@ -291,13 +291,13 @@ func anyEdgeTo(edges []v2.Edge, dst string) bool {
 // the call node's callee is its @external id, and a call_graph edge targets it.
 func TestGateL2_ExternalCalleeBackfilled(t *testing.T) {
 	out := buildMultipackageL2(t)
-	ext := v2.ExternalID(out.Application.ID, "fmt", "Println")
+	ext := schema.ExternalID(out.Application.ID, "fmt", "Println")
 
 	sym, ok := out.Application.ExternalSymbols[ext]
 	if !ok {
 		t.Fatalf("external_symbols missing %s", ext)
 	}
-	want := v2.ExternalSymbol{ID: ext, Kind: "external", Name: "Println", Module: "fmt", Signature: "Println"}
+	want := schema.ExternalSymbol{ID: ext, Kind: "external", Name: "Println", Module: "fmt", Signature: "Println"}
 	if sym.ID != want.ID || sym.Kind != want.Kind || sym.Name != want.Name ||
 		sym.Module != want.Module || sym.Signature != want.Signature {
 		t.Errorf("external symbol = %+v, want identity fields %+v", sym, want)
@@ -326,7 +326,7 @@ func F() string {
 	return sb.String()
 }
 `)
-	ext := v2.ExternalID(out.Application.ID, "strings", "Builder.WriteString")
+	ext := schema.ExternalID(out.Application.ID, "strings", "Builder.WriteString")
 	sym, ok := out.Application.ExternalSymbols[ext]
 	if !ok {
 		t.Fatalf("external_symbols missing %s; have %v", ext, out.Application.ExternalSymbols)
@@ -350,7 +350,7 @@ import "strings"
 
 func F() string { return strings.ToUpper("x") }
 `)
-	sym, ok := out.Application.ExternalSymbols[v2.ExternalID(out.Application.ID, "strings", "ToUpper")]
+	sym, ok := out.Application.ExternalSymbols[schema.ExternalID(out.Application.ID, "strings", "ToUpper")]
 	if !ok {
 		t.Fatalf("external_symbols missing strings.ToUpper")
 	}
@@ -392,8 +392,8 @@ func F(b []byte) string {
 }
 
 // emitTemp builds a one-file module (p.go) in a temp dir through the real
-// builder + resolver and emits v2 at L2.
-func emitTemp(t *testing.T, src string) *v2.Analysis {
+// builder + resolver and emits at L2.
+func emitTemp(t *testing.T, src string) *schema.Analysis {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/p\n\ngo 1.21\n"), 0o644); err != nil {
@@ -409,7 +409,7 @@ func emitTemp(t *testing.T, src string) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	return Emit(app, testIdentity("p"), dir, 2, "gate-test", 0, nil, nil)
 }
 
@@ -417,7 +417,7 @@ func emitTemp(t *testing.T, src string) *v2.Analysis {
 // without a span key (no fabricated location).
 func TestGateL2_ExternalParamsHaveNoSpan(t *testing.T) {
 	out := buildMultipackageL2(t)
-	ext := v2.ExternalID(out.Application.ID, "fmt", "Println")
+	ext := schema.ExternalID(out.Application.ID, "fmt", "Println")
 	raw, err := json.Marshal(out.Application.ExternalSymbols[ext])
 	if err != nil {
 		t.Fatal(err)
@@ -442,8 +442,8 @@ func TestGateL2_GenericLibraryMethodUsesDeclaredSignature(t *testing.T) {
 		}
 		cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 		edges := cg.Build(st)
-		out := Emit(&schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
-		ext := v2.ExternalID(out.Application.ID, "sync/atomic", "Pointer.Store")
+		out := Emit(&model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
+		ext := schema.ExternalID(out.Application.ID, "sync/atomic", "Pointer.Store")
 		sym, ok := out.Application.ExternalSymbols[ext]
 		if !ok {
 			t.Fatalf("missing %s; have %v", ext, out.Application.ExternalSymbols)
@@ -466,7 +466,7 @@ func TestGateL2_IncrementalModeKeepsProjectCalleesInternal(t *testing.T) {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	out := Emit(&schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("multipackage"), dir, 2, "gate-test", 0, nil, nil)
+	out := Emit(&model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("multipackage"), dir, 2, "gate-test", 0, nil, nil)
 
 	const projectModule = "example.com/multipackage"
 	for id, sym := range out.Application.ExternalSymbols {
@@ -474,7 +474,7 @@ func TestGateL2_IncrementalModeKeepsProjectCalleesInternal(t *testing.T) {
 			t.Errorf("project callee minted as external: %s (module %s)", id, sym.Module)
 		}
 	}
-	if _, ok := out.Application.ExternalSymbols[v2.ExternalID(out.Application.ID, "fmt", "Println")]; !ok {
+	if _, ok := out.Application.ExternalSymbols[schema.ExternalID(out.Application.ID, "fmt", "Println")]; !ok {
 		t.Error("fmt.Println should still be external in incremental mode")
 	}
 }
@@ -492,9 +492,9 @@ func TestGateL2_VendoredCalleeIsExternal(t *testing.T) {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	out := Emit(&schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
+	out := Emit(&model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
 
-	ext := v2.ExternalID(out.Application.ID, "example.com/vlib", "F")
+	ext := schema.ExternalID(out.Application.ID, "example.com/vlib", "F")
 	sym, ok := out.Application.ExternalSymbols[ext]
 	if !ok {
 		t.Fatalf("external_symbols missing %s; have %v", ext, out.Application.ExternalSymbols)
@@ -519,7 +519,7 @@ func TestGateL2_LineDirectiveCallsResolve(t *testing.T) {
 	out := buildDataflowL2Fresh(t)
 	fn := functionByName(t, mustModule(t, out, "linedir/linedir.go"), "Caller")
 	helper := functionByName(t, mustModule(t, out, "linedir/linedir.go"), "helper").ID
-	getenv := v2.ExternalID(out.Application.ID, "os", "Getenv")
+	getenv := schema.ExternalID(out.Application.ID, "os", "Getenv")
 
 	callees := map[string]bool{}
 	for k, n := range fn.Body {
@@ -564,10 +564,10 @@ func TestGateL2_ExternalUnnamedParamsArePositional(t *testing.T) {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	out := Emit(&schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
+	out := Emit(&model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity("dataflow"), dir, 2, "gate-test", 0, nil, nil)
 
 	for sig, want := range map[string][]string{"G": {"_0", "_1"}, "H": {"_0", "n"}} {
-		ext := v2.ExternalID(out.Application.ID, "example.com/vlib", sig)
+		ext := schema.ExternalID(out.Application.ID, "example.com/vlib", sig)
 		sym, ok := out.Application.ExternalSymbols[ext]
 		if !ok {
 			t.Errorf("external_symbols missing %s", ext)
@@ -583,8 +583,8 @@ func TestGateL2_ExternalUnnamedParamsArePositional(t *testing.T) {
 	}
 }
 
-// emitDirL2 builds dir through the real builder + resolver and emits v2 at L2.
-func emitDirL2(t *testing.T, dir, app string) *v2.Analysis {
+// emitDirL2 builds dir through the real builder + resolver and emits at L2.
+func emitDirL2(t *testing.T, dir, app string) *schema.Analysis {
 	t.Helper()
 	b := syntactic_analysis.NewSymbolTableBuilder(dir)
 	st, err := b.Build(nil, true)
@@ -593,12 +593,12 @@ func emitDirL2(t *testing.T, dir, app string) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	return Emit(&schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity(app), dir, 2, "gate-test", 0, nil, nil)
+	return Emit(&model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}, testIdentity(app), dir, 2, "gate-test", 0, nil, nil)
 }
 
 // assertNoDanglingEdges fails when an edge endpoint is neither a callable id
 // nor an external_symbols key.
-func assertNoDanglingEdges(t *testing.T, out *v2.Analysis) {
+func assertNoDanglingEdges(t *testing.T, out *schema.Analysis) {
 	t.Helper()
 	ids := allCallableIDs(out)
 	for id := range out.Application.ExternalSymbols {
@@ -620,7 +620,7 @@ func TestGateL2_ClosureCallSitesResolve(t *testing.T) {
 	if len(closure.Callables) != 1 {
 		t.Fatalf("Closure has %d closures, want 1", len(closure.Callables))
 	}
-	var lit v2.Callable
+	var lit schema.Callable
 	for _, c := range closure.Callables {
 		lit = c
 	}
@@ -653,8 +653,8 @@ func TestGateL2_ClosureCallSitesResolve(t *testing.T) {
 func TestGateL2_ChiClosureCallsResolve(t *testing.T) {
 	out := buildChiL2Fresh(t, chiDir(t))
 	resolved := 0
-	var walk func(c v2.Callable, inClosure bool)
-	walk = func(c v2.Callable, inClosure bool) {
+	var walk func(c schema.Callable, inClosure bool)
+	walk = func(c schema.Callable, inClosure bool) {
 		if inClosure {
 			for _, n := range c.Body {
 				if n.Kind == "call" && n.Callee != nil {
@@ -703,11 +703,11 @@ func TestGateL2_CrossFileMethodClosureEdge(t *testing.T) {
 		t.Fatalf("Run has %d closures, want 1", len(run.Callables))
 	}
 	helper := functionByName(t, mustModule(t, out, "b.go"), "helper").ID
-	var fn v2.Callable
+	var fn schema.Callable
 	for _, c := range run.Callables {
 		fn = c
 	}
-	var inner v2.Callable
+	var inner schema.Callable
 	for _, c := range fn.Callables {
 		inner = c
 	}
@@ -715,7 +715,7 @@ func TestGateL2_CrossFileMethodClosureEdge(t *testing.T) {
 	for _, e := range out.Application.CallGraph {
 		has[[2]string{e.Src, e.Dst}] = true
 	}
-	for _, c := range []v2.Callable{fn, inner} {
+	for _, c := range []schema.Callable{fn, inner} {
 		if c.ID == "" || !has[[2]string{c.ID, helper}] {
 			t.Errorf("missing edge %s -> %s", c.ID, helper)
 		}

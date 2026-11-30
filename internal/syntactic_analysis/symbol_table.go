@@ -13,7 +13,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/astwalk"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -55,7 +55,7 @@ func (b *SymbolTableBuilder) position(p token.Pos) token.Position {
 
 // Build loads all packages under projectDir (or only targetFiles if non-empty),
 // walks each file, and returns the symbol table keyed by relative file path.
-func (b *SymbolTableBuilder) Build(targetFiles []string, skipTests bool) (map[string]schema.GoFile, error) {
+func (b *SymbolTableBuilder) Build(targetFiles []string, skipTests bool) (map[string]model.GoFile, error) {
 	cfg := &packages.Config{
 		Mode: packages.NeedName |
 			packages.NeedFiles |
@@ -107,7 +107,7 @@ func (b *SymbolTableBuilder) Build(targetFiles []string, skipTests bool) (map[st
 	}
 	tooNew.warn()
 
-	symbolTable := map[string]schema.GoFile{}
+	symbolTable := map[string]model.GoFile{}
 
 	for _, pkg := range b.pkgs {
 		for i, astFile := range pkg.Syntax {
@@ -142,7 +142,7 @@ func (b *SymbolTableBuilder) Build(targetFiles []string, skipTests bool) (map[st
 
 // reconcileCrossFileMethods attaches methods to their type's owner file when
 // the method and its receiver type are declared in different files of the same package.
-func (b *SymbolTableBuilder) reconcileCrossFileMethods(symbolTable map[string]schema.GoFile) {
+func (b *SymbolTableBuilder) reconcileCrossFileMethods(symbolTable map[string]model.GoFile) {
 	// Build index: (pkgPath, shortTypeName) → relPath of the file that owns the type.
 	type typeKey struct{ pkgPath, typeName string }
 	typeOwner := make(map[typeKey]string)
@@ -218,7 +218,7 @@ func (b *SymbolTableBuilder) buildGoFile(
 	pkg *packages.Package,
 	astFile *ast.File,
 	absPath, relPath string,
-) schema.GoFile {
+) model.GoFile {
 	info, _ := os.Stat(absPath)
 	hash, _ := utils.FileHash(absPath)
 
@@ -235,13 +235,13 @@ func (b *SymbolTableBuilder) buildGoFile(
 		contentHash = &hash
 	}
 
-	gf := schema.GoFile{
+	gf := model.GoFile{
 		FilePath:     relPath,
 		PackageName:  astFile.Name.Name,
 		Imports:      b.buildImports(astFile),
 		Comments:     b.buildFileComments(astFile),
-		Types:        map[string]schema.GoType{},
-		Functions:    map[string]schema.GoCallable{},
+		Types:        map[string]model.GoType{},
+		Functions:    map[string]model.GoCallable{},
 		Variables:    b.buildPackageVars(pkg, astFile),
 		ContentHash:  contentHash,
 		LastModified: lastMod,
@@ -253,7 +253,7 @@ func (b *SymbolTableBuilder) buildGoFile(
 	// file is known.
 	type pendingMethod struct {
 		typeName string
-		callable *schema.GoCallable
+		callable *model.GoCallable
 	}
 	var methods []pendingMethod
 	for _, decl := range astFile.Decls {
@@ -288,8 +288,8 @@ func (b *SymbolTableBuilder) buildGoFile(
 
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
-func (b *SymbolTableBuilder) buildImports(astFile *ast.File) []schema.GoImport {
-	var imports []schema.GoImport
+func (b *SymbolTableBuilder) buildImports(astFile *ast.File) []model.GoImport {
+	var imports []model.GoImport
 	for _, imp := range astFile.Imports {
 		path := strings.Trim(imp.Path.Value, `"`)
 		alias := ""
@@ -298,7 +298,7 @@ func (b *SymbolTableBuilder) buildImports(astFile *ast.File) []schema.GoImport {
 		}
 		pos := b.position(imp.Pos())
 		end := b.position(imp.End())
-		imports = append(imports, schema.GoImport{
+		imports = append(imports, model.GoImport{
 			Module:    path,
 			Alias:     alias,
 			StartLine: pos.Line,
@@ -310,13 +310,13 @@ func (b *SymbolTableBuilder) buildImports(astFile *ast.File) []schema.GoImport {
 
 // ─── Comments ─────────────────────────────────────────────────────────────────
 
-func (b *SymbolTableBuilder) buildFileComments(astFile *ast.File) []schema.GoComment {
-	var comments []schema.GoComment
+func (b *SymbolTableBuilder) buildFileComments(astFile *ast.File) []model.GoComment {
+	var comments []model.GoComment
 	for _, cg := range astFile.Comments {
 		for _, c := range cg.List {
 			pos := b.position(c.Pos())
 			end := b.position(c.End())
-			comments = append(comments, schema.GoComment{
+			comments = append(comments, model.GoComment{
 				Content:      c.Text,
 				StartLine:    pos.Line,
 				EndLine:      end.Line,
@@ -329,15 +329,15 @@ func (b *SymbolTableBuilder) buildFileComments(astFile *ast.File) []schema.GoCom
 	return comments
 }
 
-func (b *SymbolTableBuilder) docComments(doc *ast.CommentGroup) []schema.GoComment {
+func (b *SymbolTableBuilder) docComments(doc *ast.CommentGroup) []model.GoComment {
 	if doc == nil {
 		return nil
 	}
-	var comments []schema.GoComment
+	var comments []model.GoComment
 	for _, c := range doc.List {
 		pos := b.position(c.Pos())
 		end := b.position(c.End())
-		comments = append(comments, schema.GoComment{
+		comments = append(comments, model.GoComment{
 			Content:      c.Text,
 			StartLine:    pos.Line,
 			EndLine:      end.Line,
@@ -355,7 +355,7 @@ func (b *SymbolTableBuilder) processGenDecl(
 	pkg *packages.Package,
 	astFile *ast.File,
 	decl *ast.GenDecl,
-	gf *schema.GoFile,
+	gf *model.GoFile,
 ) {
 	for _, spec := range decl.Specs {
 		switch s := spec.(type) {
@@ -375,7 +375,7 @@ func (b *SymbolTableBuilder) buildType(
 	astFile *ast.File,
 	decl *ast.GenDecl,
 	spec *ast.TypeSpec,
-) *schema.GoType {
+) *model.GoType {
 	typeName := spec.Name.Name
 	isExported := unicode.IsUpper(rune(typeName[0]))
 
@@ -393,15 +393,15 @@ func (b *SymbolTableBuilder) buildType(
 	pos := b.position(spec.Pos())
 	end := b.position(spec.End())
 
-	gt := &schema.GoType{
+	gt := &model.GoType{
 		Name:       typeName,
 		Signature:  typSig,
 		Comments:   b.docComments(decl.Doc),
 		IsExported: isExported,
-		Fields:     []schema.GoField{},
-		Methods:    map[string]schema.GoCallable{},
+		Fields:     []model.GoField{},
+		Methods:    map[string]model.GoCallable{},
 		BaseTypes:  []string{},
-		InnerTypes: map[string]schema.GoType{},
+		InnerTypes: map[string]model.GoType{},
 		StartLine:  pos.Line,
 		EndLine:    end.Line,
 	}
@@ -454,8 +454,8 @@ func (b *SymbolTableBuilder) typeKindOf(pkg *packages.Package, spec *ast.TypeSpe
 	return "defined"
 }
 
-func (b *SymbolTableBuilder) buildStructFields(pkg *packages.Package, st *ast.StructType) []schema.GoField {
-	var fields []schema.GoField
+func (b *SymbolTableBuilder) buildStructFields(pkg *packages.Package, st *ast.StructType) []model.GoField {
+	var fields []model.GoField
 	if st.Fields == nil {
 		return fields
 	}
@@ -467,7 +467,7 @@ func (b *SymbolTableBuilder) buildStructFields(pkg *packages.Package, st *ast.St
 		if isEmbedded {
 			pos := b.position(field.Pos())
 			end := b.position(field.End())
-			fields = append(fields, schema.GoField{
+			fields = append(fields, model.GoField{
 				Name:       typStr,
 				Type:       typStr,
 				Tags:       tags,
@@ -481,7 +481,7 @@ func (b *SymbolTableBuilder) buildStructFields(pkg *packages.Package, st *ast.St
 		for _, name := range field.Names {
 			pos := b.position(name.Pos())
 			end := b.position(field.End())
-			fields = append(fields, schema.GoField{
+			fields = append(fields, model.GoField{
 				Name:       name.Name,
 				Type:       typStr,
 				Tags:       tags,
@@ -508,7 +508,7 @@ func (b *SymbolTableBuilder) embeddedTypes(pkg *packages.Package, st *ast.Struct
 	return embedded
 }
 
-func (b *SymbolTableBuilder) collectInterfaceMethods(pkg *packages.Package, it *ast.InterfaceType, gt *schema.GoType) {
+func (b *SymbolTableBuilder) collectInterfaceMethods(pkg *packages.Package, it *ast.InterfaceType, gt *model.GoType) {
 	if it.Methods == nil {
 		return
 	}
@@ -532,7 +532,7 @@ func (b *SymbolTableBuilder) collectInterfaceMethods(pkg *packages.Package, it *
 			}
 
 			sig := pkg.Types.Path() + "." + gt.Name + "." + name.Name
-			callable := schema.GoCallable{
+			callable := model.GoCallable{
 				Name:           name.Name,
 				Path:           "",
 				Signature:      sig,
@@ -541,8 +541,8 @@ func (b *SymbolTableBuilder) collectInterfaceMethods(pkg *packages.Package, it *
 				ReturnTypes:    retTypes,
 				IsExported:     unicode.IsUpper(rune(name.Name[0])),
 				ReceiverType:   gt.Signature,
-				CallSites:      []schema.GoCallsite{},
-				InnerCallables: map[string]schema.GoCallable{},
+				CallSites:      []model.GoCallsite{},
+				InnerCallables: map[string]model.GoCallable{},
 				StartLine:      pos.Line,
 				EndLine:        end.Line,
 			}
@@ -557,7 +557,7 @@ func (b *SymbolTableBuilder) buildCallable(
 	pkg *packages.Package,
 	astFile *ast.File,
 	decl *ast.FuncDecl,
-) *schema.GoCallable {
+) *model.GoCallable {
 	name := decl.Name.Name
 
 	// Skip declarations whose file is outside the input root. cgo synthesizes
@@ -592,7 +592,7 @@ func (b *SymbolTableBuilder) buildCallable(
 		bodyStart = b.position(decl.Body.Pos()).Line
 	}
 
-	callable := &schema.GoCallable{
+	callable := &model.GoCallable{
 		Name:                 name,
 		Path:                 utils.RelativePath(b.projectDir, declFile.Name()),
 		Signature:            sig,
@@ -603,10 +603,10 @@ func (b *SymbolTableBuilder) buildCallable(
 		IsExported:           isExported,
 		ReceiverType:         recvType,
 		ReceiverName:         recvName,
-		CallSites:            []schema.GoCallsite{},
-		InnerCallables:       map[string]schema.GoCallable{},
-		LocalVariables:       []schema.GoVariableDeclaration{},
-		AccessedSymbols:      []schema.GoSymbol{},
+		CallSites:            []model.GoCallsite{},
+		InnerCallables:       map[string]model.GoCallable{},
+		LocalVariables:       []model.GoVariableDeclaration{},
+		AccessedSymbols:      []model.GoSymbol{},
 		StartLine:            pos.Line,
 		EndLine:              end.Line,
 		CodeStartLine:        bodyStart,
@@ -675,11 +675,11 @@ func (b *SymbolTableBuilder) declSignature(pkg *packages.Package, decl *ast.Func
 
 // ─── Parameters ───────────────────────────────────────────────────────────────
 
-func (b *SymbolTableBuilder) buildParams(pkg *packages.Package, ft *ast.FuncType) []schema.GoParameter {
+func (b *SymbolTableBuilder) buildParams(pkg *packages.Package, ft *ast.FuncType) []model.GoParameter {
 	if ft == nil || ft.Params == nil {
 		return nil
 	}
-	var params []schema.GoParameter
+	var params []model.GoParameter
 	for _, field := range ft.Params.List {
 		typStr := b.typeString(pkg, field.Type)
 		isVariadic := false
@@ -689,14 +689,14 @@ func (b *SymbolTableBuilder) buildParams(pkg *packages.Package, ft *ast.FuncType
 		pos := b.position(field.Pos())
 		end := b.position(field.End())
 		if len(field.Names) == 0 {
-			params = append(params, schema.GoParameter{
+			params = append(params, model.GoParameter{
 				Name: "_", Type: typStr, IsVariadic: isVariadic,
 				StartLine: pos.Line, EndLine: end.Line,
 			})
 			continue
 		}
 		for _, name := range field.Names {
-			params = append(params, schema.GoParameter{
+			params = append(params, model.GoParameter{
 				Name: name.Name, Type: typStr, IsVariadic: isVariadic,
 				StartLine: pos.Line, EndLine: end.Line,
 			})
@@ -705,7 +705,7 @@ func (b *SymbolTableBuilder) buildParams(pkg *packages.Package, ft *ast.FuncType
 	return params
 }
 
-func (b *SymbolTableBuilder) buildFuncTypeParams(pkg *packages.Package, expr ast.Expr) []schema.GoParameter {
+func (b *SymbolTableBuilder) buildFuncTypeParams(pkg *packages.Package, expr ast.Expr) []model.GoParameter {
 	if ft, ok := expr.(*ast.FuncType); ok {
 		return b.buildParams(pkg, ft)
 	}
@@ -748,8 +748,8 @@ func (b *SymbolTableBuilder) joinReturnTypes(parts []string) string {
 // order astwalk.Calls lists them (the order L3 pairs its call nodes with by
 // Lparen). callee_signature is left nil here — the resolver backfills it in
 // the call-graph stage.
-func (b *SymbolTableBuilder) buildCallSites(pkg *packages.Package, body *ast.BlockStmt) []schema.GoCallsite {
-	var sites []schema.GoCallsite
+func (b *SymbolTableBuilder) buildCallSites(pkg *packages.Package, body *ast.BlockStmt) []model.GoCallsite {
+	var sites []model.GoCallsite
 	for _, c := range astwalk.Calls(body) {
 		site := b.callExprToSite(pkg, c.Expr, c.Goroutine)
 		site.IsDeferred = c.Deferred
@@ -758,7 +758,7 @@ func (b *SymbolTableBuilder) buildCallSites(pkg *packages.Package, body *ast.Blo
 	return sites
 }
 
-func (b *SymbolTableBuilder) callExprToSite(pkg *packages.Package, call *ast.CallExpr, isGoroutine bool) *schema.GoCallsite {
+func (b *SymbolTableBuilder) callExprToSite(pkg *packages.Package, call *ast.CallExpr, isGoroutine bool) *model.GoCallsite {
 	pos := b.position(call.Pos())
 	end := b.position(call.End())
 
@@ -800,7 +800,7 @@ func (b *SymbolTableBuilder) callExprToSite(pkg *packages.Package, call *ast.Cal
 		argTypes = append(argTypes, "")
 	}
 
-	return &schema.GoCallsite{
+	return &model.GoCallsite{
 		MethodName:        methodName,
 		ReceiverExpr:      receiverExpr,
 		ReceiverType:      receiverType,
@@ -818,8 +818,8 @@ func (b *SymbolTableBuilder) callExprToSite(pkg *packages.Package, call *ast.Cal
 
 // ─── Local variables ──────────────────────────────────────────────────────────
 
-func (b *SymbolTableBuilder) buildLocalVars(pkg *packages.Package, body *ast.BlockStmt) []schema.GoVariableDeclaration {
-	var vars []schema.GoVariableDeclaration
+func (b *SymbolTableBuilder) buildLocalVars(pkg *packages.Package, body *ast.BlockStmt) []model.GoVariableDeclaration {
+	var vars []model.GoVariableDeclaration
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.AssignStmt:
@@ -837,7 +837,7 @@ func (b *SymbolTableBuilder) buildLocalVars(pkg *packages.Package, body *ast.Blo
 						if i < len(node.Rhs) {
 							init = b.exprString(node.Rhs[i])
 						}
-						vars = append(vars, schema.GoVariableDeclaration{
+						vars = append(vars, model.GoVariableDeclaration{
 							Name: ident.Name, Type: typStr, Initializer: init,
 							Scope: "function", StartLine: pos.Line, EndLine: pos.Line,
 						})
@@ -862,7 +862,7 @@ func (b *SymbolTableBuilder) buildLocalVars(pkg *packages.Package, body *ast.Blo
 							if i < len(vs.Values) {
 								init = b.exprString(vs.Values[i])
 							}
-							vars = append(vars, schema.GoVariableDeclaration{
+							vars = append(vars, model.GoVariableDeclaration{
 								Name: name.Name, Type: typStr, Initializer: init,
 								Scope: "function", StartLine: pos.Line, EndLine: pos.Line,
 							})
@@ -882,8 +882,8 @@ func (b *SymbolTableBuilder) buildLocalVars(pkg *packages.Package, body *ast.Blo
 // built by the recursion on lit.Body. Every closure carries the enclosing
 // callable's declaring file as its Path (Go has no cross-file closures), so
 // the resolver keys its call sites and edges like any other callable's.
-func (b *SymbolTableBuilder) buildInnerCallables(pkg *packages.Package, outerSig, path string, body *ast.BlockStmt) map[string]schema.GoCallable {
-	inner := map[string]schema.GoCallable{}
+func (b *SymbolTableBuilder) buildInnerCallables(pkg *packages.Package, outerSig, path string, body *ast.BlockStmt) map[string]model.GoCallable {
+	inner := map[string]model.GoCallable{}
 	for _, l := range astwalk.Literals(body) {
 		lit, name := l.Lit, l.Name
 		sig := outerSig + "." + name
@@ -892,16 +892,16 @@ func (b *SymbolTableBuilder) buildInnerCallables(pkg *packages.Package, outerSig
 		_, retTypes := b.buildReturnTypes(pkg, lit.Type)
 		retType := b.joinReturnTypes(retTypes)
 
-		ic := schema.GoCallable{
+		ic := model.GoCallable{
 			Name:           name,
 			Path:           path,
 			Signature:      sig,
 			Parameters:     b.buildParams(pkg, lit.Type),
 			ReturnType:     retType,
 			ReturnTypes:    retTypes,
-			CallSites:      []schema.GoCallsite{},
-			InnerCallables: map[string]schema.GoCallable{},
-			LocalVariables: []schema.GoVariableDeclaration{},
+			CallSites:      []model.GoCallsite{},
+			InnerCallables: map[string]model.GoCallable{},
+			LocalVariables: []model.GoVariableDeclaration{},
 			StartLine:      pos.Line,
 			EndLine:        endPos.Line,
 		}
@@ -918,8 +918,8 @@ func (b *SymbolTableBuilder) buildInnerCallables(pkg *packages.Package, outerSig
 
 // ─── Package-level variables ──────────────────────────────────────────────────
 
-func (b *SymbolTableBuilder) buildPackageVars(pkg *packages.Package, astFile *ast.File) []schema.GoVariableDeclaration {
-	var vars []schema.GoVariableDeclaration
+func (b *SymbolTableBuilder) buildPackageVars(pkg *packages.Package, astFile *ast.File) []model.GoVariableDeclaration {
+	var vars []model.GoVariableDeclaration
 	for _, decl := range astFile.Decls {
 		gen, ok := decl.(*ast.GenDecl)
 		if !ok {
@@ -947,7 +947,7 @@ func (b *SymbolTableBuilder) buildPackageVars(pkg *packages.Package, astFile *as
 				if i < len(vs.Values) {
 					init = b.exprString(vs.Values[i])
 				}
-				vars = append(vars, schema.GoVariableDeclaration{
+				vars = append(vars, model.GoVariableDeclaration{
 					Name: name.Name, Type: typStr, Initializer: init,
 					Scope: "package", StartLine: pos.Line, EndLine: pos.Line,
 				})

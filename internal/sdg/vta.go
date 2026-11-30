@@ -9,7 +9,7 @@ import (
 	"golang.org/x/tools/go/ssa"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 )
 
@@ -36,8 +36,8 @@ type dispatch struct {
 	byVTA  map[siteTarget]bool       // the (site, target) pairs VTA produced: the call_graph edge candidates
 	bySig  map[string]dataflow.L3Key // symbol-table callable of each signature (init excepted)
 	l2     map[l2Edge]bool
-	l2Ext  map[string]schema.GoExternalCallee // in.Externals, read-only
-	newExt map[string]schema.GoExternalCallee // externals L2 never saw
+	l2Ext  map[string]model.GoExternalCallee // in.Externals, read-only
+	newExt map[string]model.GoExternalCallee // externals L2 never saw
 }
 
 // siteTarget is one target of one call site.
@@ -67,13 +67,13 @@ func newDispatch(in Input) *dispatch {
 		byVTA:  map[siteTarget]bool{},
 		l2:     make(map[l2Edge]bool, len(in.CallGraph)),
 		l2Ext:  in.Externals,
-		newExt: map[string]schema.GoExternalCallee{},
+		newExt: map[string]model.GoExternalCallee{},
 	}
 	for _, e := range in.CallGraph {
 		d.l2[l2Edge{e.SourcePath, e.Source, e.Target}] = true
 	}
 
-	callables := map[dataflow.L3Key]schema.GoCallable{}
+	callables := map[dataflow.L3Key]model.GoCallable{}
 	bySig := map[string]dataflow.L3Key{}
 	keep := func(sig string, k dataflow.L3Key) {
 		// A signature names one callable, except init (never a callee).
@@ -81,8 +81,8 @@ func newDispatch(in Input) *dispatch {
 			bySig[sig] = k
 		}
 	}
-	var walk func(c schema.GoCallable)
-	walk = func(c schema.GoCallable) {
+	var walk func(c model.GoCallable)
+	walk = func(c model.GoCallable) {
 		callables[dataflow.L3Key{Path: c.Path, Signature: c.Signature}] = c
 		for _, ic := range c.InnerCallables {
 			walk(ic)
@@ -341,7 +341,7 @@ func (d *dispatch) result(deg []Degraded) Result {
 	})
 	res := Result{Degraded: deg}
 	for _, id := range ids {
-		res.CallEdges = append(res.CallEdges, schema.GoCallEdge{
+		res.CallEdges = append(res.CallEdges, model.GoCallEdge{
 			Source:     id.src,
 			Target:     id.dst,
 			Type:       "CALL_DEP",
@@ -364,12 +364,12 @@ func (d *dispatch) result(deg []Degraded) Result {
 // CallEdges holds only pairs the L2 resolver did not find (result skips
 // every d.l2 edge), so MergeEdges never meets an existing identity and
 // appends: an L2 edge VTA also finds keeps its L2 prov and weight.
-func (r *Result) ApplyTo(app *schema.GoApplication) {
+func (r *Result) ApplyTo(app *model.GoApplication) {
 	if len(r.CallEdges) > 0 {
 		app.CallGraph = semantic_analysis.MergeEdges(app.CallGraph, r.CallEdges)
 	}
 	if len(r.NewExternals) > 0 && app.Externals == nil {
-		app.Externals = make(map[string]schema.GoExternalCallee, len(r.NewExternals))
+		app.Externals = make(map[string]model.GoExternalCallee, len(r.NewExternals))
 	}
 	for sig, ext := range r.NewExternals {
 		if _, ok := app.Externals[sig]; !ok {

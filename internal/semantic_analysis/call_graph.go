@@ -22,7 +22,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
@@ -33,7 +33,7 @@ type CallGraphBuilder struct {
 	fset       *token.FileSet
 	pkgs       map[string]*packages.Package
 	indexes    map[*packages.Package]callSiteIndex
-	externals  map[string]schema.GoExternalCallee
+	externals  map[string]model.GoExternalCallee
 }
 
 // NewCallGraphBuilder creates a builder using the same pkgs/fset loaded for the symbol table.
@@ -43,13 +43,13 @@ func NewCallGraphBuilder(projectDir string, fset *token.FileSet, pkgs map[string
 
 // Externals returns the library callees recorded by Build, keyed by the full
 // callee signature. Nil before Build or when no library call was seen.
-func (cg *CallGraphBuilder) Externals() map[string]schema.GoExternalCallee { return cg.externals }
+func (cg *CallGraphBuilder) Externals() map[string]model.GoExternalCallee { return cg.externals }
 
 // Build resolves all call sites in symbolTable, backfills callee_signature, and
 // returns the identity-only edge list. Never crashes on unresolved sites — it logs
 // and skips the edge while leaving callee_signature nil.
-func (cg *CallGraphBuilder) Build(symbolTable map[string]schema.GoFile) []schema.GoCallEdge {
-	var edges []schema.GoCallEdge
+func (cg *CallGraphBuilder) Build(symbolTable map[string]model.GoFile) []model.GoCallEdge {
+	var edges []model.GoCallEdge
 	seen := map[edgeKey]bool{}
 	cg.externals = nil
 
@@ -106,7 +106,7 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // buildKnownSigs returns the set of all callable signatures present in the symbol table.
-func buildKnownSigs(symbolTable map[string]schema.GoFile) map[string]bool {
+func buildKnownSigs(symbolTable map[string]model.GoFile) map[string]bool {
 	sigs := make(map[string]bool)
 	for _, f := range symbolTable {
 		for sig := range f.Functions {
@@ -132,11 +132,11 @@ func buildKnownSigs(symbolTable map[string]schema.GoFile) map[string]bool {
 // (e.g. an interface method) is backfilled but gets no edge.
 func (cg *CallGraphBuilder) resolveCallable(
 	pkg *packages.Package,
-	callable schema.GoCallable,
+	callable model.GoCallable,
 	seen map[edgeKey]bool,
 	knownSigs map[string]bool,
-) (schema.GoCallable, []schema.GoCallEdge) {
-	var edges []schema.GoCallEdge
+) (model.GoCallable, []model.GoCallEdge) {
+	var edges []model.GoCallEdge
 
 	for i := range callable.CallSites {
 		site := &callable.CallSites[i]
@@ -169,17 +169,17 @@ func (cg *CallGraphBuilder) resolveCallable(
 		}
 		seen[key] = true
 
-		edges = append(edges, schema.GoCallEdge{
+		edges = append(edges, model.GoCallEdge{
 			Source:     callable.Signature,
 			Target:     calleeSig,
 			Type:       "CALL_DEP",
 			Weight:     1,
 			Provenance: []string{"go/types"},
 			Tags:       map[string]string{},
-			// Carry the source's declaring file so the v2 emitter can map a
+			// Carry the source's declaring file so the emitter can map a
 			// non-unique signature (notably "<pkg>.init", which repeats once per
 			// file in a package) back to the specific callable that owns this
-			// call site. See schema.GoCallEdge.SourcePath.
+			// call site. See model.GoCallEdge.SourcePath.
 			SourcePath: callable.Path,
 		})
 	}
@@ -262,7 +262,7 @@ func (cg *CallGraphBuilder) recordExternal(fn *types.Func, fullSig string) {
 		return
 	}
 	if cg.externals == nil {
-		cg.externals = map[string]schema.GoExternalCallee{}
+		cg.externals = map[string]model.GoExternalCallee{}
 	}
 	cg.externals[fullSig] = ExternalCallee(fn, fullSig)
 }
@@ -272,7 +272,7 @@ func (cg *CallGraphBuilder) recordExternal(fn *types.Func, fullSig string) {
 // build their entries with it, so an external has one shape whichever found it.
 // Parameter names and types come from the callee's *types.Signature; unnamed
 // parameters become "_<i>". The receiver is not a parameter.
-func ExternalCallee(fn *types.Func, fullSig string) schema.GoExternalCallee {
+func ExternalCallee(fn *types.Func, fullSig string) model.GoExternalCallee {
 	importPath := fn.Pkg().Path()
 	// Record the declared signature, not the instance the call site selected: a
 	// method on a generic library type (atomic.Pointer[A].Store) must yield one
@@ -280,14 +280,14 @@ func ExternalCallee(fn *types.Func, fullSig string) schema.GoExternalCallee {
 	fn = fn.Origin()
 	sig := fn.Type().(*types.Signature)
 
-	var params []schema.GoParameter
+	var params []model.GoParameter
 	for i := 0; i < sig.Params().Len(); i++ {
 		p := sig.Params().At(i)
 		name := p.Name()
 		if name == "" || name == "_" {
 			name = fmt.Sprintf("_%d", i)
 		}
-		params = append(params, schema.GoParameter{
+		params = append(params, model.GoParameter{
 			Name:       name,
 			Type:       types.TypeString(p.Type(), nil),
 			IsVariadic: sig.Variadic() && i == sig.Params().Len()-1,
@@ -307,16 +307,16 @@ func ExternalCallee(fn *types.Func, fullSig string) schema.GoExternalCallee {
 		ret = "(" + strings.Join(rets, ", ") + ")"
 	}
 
-	var receiver *schema.GoParameter
+	var receiver *model.GoParameter
 	if recv := sig.Recv(); recv != nil {
 		name := recv.Name()
 		if name == "" || name == "_" {
 			name = "_recv"
 		}
-		receiver = &schema.GoParameter{Name: name, Type: types.TypeString(recv.Type(), nil)}
+		receiver = &model.GoParameter{Name: name, Type: types.TypeString(recv.Type(), nil)}
 	}
 
-	return schema.GoExternalCallee{
+	return model.GoExternalCallee{
 		ImportPath: importPath,
 		Sig:        strings.TrimPrefix(fullSig, importPath+"."),
 		Name:       fn.Name(),
@@ -331,7 +331,7 @@ func ExternalCallee(fn *types.Func, fullSig string) schema.GoExternalCallee {
 // relPath (the file declaring the enclosing callable) and the site's real
 // (not //line-adjusted) start and end line:col. Returns nil when the site cannot be
 // resolved (graceful fallback).
-func (cg *CallGraphBuilder) resolveCallSite(pkg *packages.Package, relPath string, site *schema.GoCallsite) *types.Func {
+func (cg *CallGraphBuilder) resolveCallSite(pkg *packages.Package, relPath string, site *model.GoCallsite) *types.Func {
 	if pkg.TypesInfo == nil {
 		return nil
 	}
@@ -403,12 +403,12 @@ func (cg *CallGraphBuilder) packageForFile(relPath string) *packages.Package {
 // (SourcePath, Source, Target, TargetPath). A signature is not unique (every
 // file's func init shares "<pkg>.init", and so do its closures), so the
 // declaring files keep two inits' edges apart.
-func MergeEdges(primary, secondary []schema.GoCallEdge) []schema.GoCallEdge {
+func MergeEdges(primary, secondary []model.GoCallEdge) []model.GoCallEdge {
 	type key struct{ path, src, tgt, tgtPath string }
 	index := map[key]int{}
-	result := make([]schema.GoCallEdge, 0, len(primary)+len(secondary))
+	result := make([]model.GoCallEdge, 0, len(primary)+len(secondary))
 
-	add := func(e schema.GoCallEdge) {
+	add := func(e model.GoCallEdge) {
 		k := key{e.SourcePath, e.Source, e.Target, e.TargetPath}
 		if idx, exists := index[k]; exists {
 			// Merge provenance (union) and accumulate weight.

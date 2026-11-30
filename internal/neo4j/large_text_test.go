@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // TestCypherValueWriters_MatchStrings: the streaming value writers write the
@@ -32,14 +32,14 @@ func TestCypherValueWriters_MatchStrings(t *testing.T) {
 	}
 }
 
-func largeTextAnalysis(t *testing.T, sources ...string) *v2.Analysis {
+func largeTextAnalysis(t *testing.T, sources ...string) *schema.Analysis {
 	t.Helper()
 	a := buildMultipackageL2(t)
 	app := a.Application.ID
-	a.Application.Artifacts = map[string]v2.Artifact{}
+	a.Application.Artifacts = map[string]schema.Artifact{}
 	for i, src := range sources {
 		p := string(rune('a'+i)) + ".csv"
-		a.Application.Artifacts[p] = v2.Artifact{ID: app + "/artifact/" + p, Kind: "artifact", Path: p,
+		a.Application.Artifacts[p] = schema.Artifact{ID: app + "/artifact/" + p, Kind: "artifact", Path: p,
 			Format: "text", SizeBytes: int64(len(src)), Source: src, Extraction: "full"}
 	}
 	return a

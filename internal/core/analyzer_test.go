@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/core"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 )
 
 // greeterDir returns the absolute path to testdata/greeter.
@@ -76,7 +76,7 @@ func TestSymbolTable_StructFields(t *testing.T) {
 
 func TestSymbolTable_CallSitesRecorded(t *testing.T) {
 	f := sharedGreeterL1.SymbolTable["main.go"]
-	var mainFn *schema.GoCallable
+	var mainFn *model.GoCallable
 	for _, c := range f.Functions {
 		c := c
 		if c.Name == "main" {
@@ -148,13 +148,13 @@ func TestWriteOutput_ValidJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading analysis.json: %v", err)
 	}
-	// Output is the canonical v2 containment tree; round-trip into it.
-	var round v2.Analysis
+	// Output is the canonical containment tree; round-trip into it.
+	var round schema.Analysis
 	if err := json.Unmarshal(data, &round); err != nil {
 		t.Fatalf("JSON round-trip failed: %v", err)
 	}
-	if round.SchemaVersion != v2.SchemaVersion {
-		t.Errorf("schema_version = %q, want %q", round.SchemaVersion, v2.SchemaVersion)
+	if round.SchemaVersion != schema.SchemaVersion {
+		t.Errorf("schema_version = %q, want %q", round.SchemaVersion, schema.SchemaVersion)
 	}
 	if len(round.Application.SymbolTable) == 0 {
 		t.Error("round-tripped symbol table is empty")
@@ -310,7 +310,7 @@ func TestCaching_CacheContentsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading analysis_cache.json: %v", err)
 	}
-	var cached schema.GoApplication
+	var cached model.GoApplication
 	if err := json.Unmarshal(data, &cached); err != nil {
 		t.Fatalf("cache JSON round-trip failed: %v", err)
 	}
@@ -361,10 +361,10 @@ func TestCaching_EagerForcesRebuild(t *testing.T) {
 
 // allSignatures collects every callable signature, closures included (a closure
 // is a call-graph edge source).
-func allSignatures(app *schema.GoApplication) map[string]bool {
+func allSignatures(app *model.GoApplication) map[string]bool {
 	sigs := map[string]bool{}
-	var add func(sig string, c schema.GoCallable)
-	add = func(sig string, c schema.GoCallable) {
+	var add func(sig string, c model.GoCallable)
+	add = func(sig string, c model.GoCallable) {
 		sigs[sig] = true
 		for _, ic := range c.InnerCallables {
 			add(ic.Signature, ic)
@@ -441,7 +441,7 @@ func TestWriteOutputInvalidIdentityPreservesFilesystem(t *testing.T) {
 			}
 			ns := ""
 			opts := options.AnalysisOptions{InputPath: greeterDir(t), AppName: "greeter", Namespace: &ns, OutputDir: dst}
-			if err := core.WriteOutput(&schema.GoApplication{}, nil, nil, opts); err == nil {
+			if err := core.WriteOutput(&model.GoApplication{}, nil, nil, opts); err == nil {
 				t.Fatal("accepted invalid identity")
 			}
 			if !existing {

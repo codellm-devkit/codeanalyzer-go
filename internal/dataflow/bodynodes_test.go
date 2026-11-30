@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
 
@@ -23,7 +23,7 @@ type flowFixture struct {
 	fset  *token.FileSet
 	info  *types.Info
 	decls map[string]*ast.FuncDecl
-	sites map[string][]schema.GoCallsite
+	sites map[string][]model.GoCallsite
 }
 
 var (
@@ -43,7 +43,7 @@ func loadFlow(t *testing.T) *flowFixture {
 			fixtureErr = err
 			return
 		}
-		fx := &flowFixture{fset: b.Fset(), decls: map[string]*ast.FuncDecl{}, sites: map[string][]schema.GoCallsite{}}
+		fx := &flowFixture{fset: b.Fset(), decls: map[string]*ast.FuncDecl{}, sites: map[string][]model.GoCallsite{}}
 		for _, fn := range st[filepath.Join("flow", "flow.go")].Functions {
 			fx.sites[fn.Name] = fn.CallSites
 		}
@@ -65,7 +65,7 @@ func loadFlow(t *testing.T) *flowFixture {
 }
 
 // callKeys builds the L1 call-node keys exactly as the driver does: keys from
-// v2.CallBodyKeys over the call sites' [line, col], in recording order, each
+// schema.CallBodyKeys over the call sites' [line, col], in recording order, each
 // with its site's Lparen. BuildNodes pairs them with the AST calls by Lparen.
 func (fx *flowFixture) callKeys(t *testing.T, fn string) []dataflow.UnitCall {
 	t.Helper()
@@ -74,7 +74,7 @@ func (fx *flowFixture) callKeys(t *testing.T, fn string) []dataflow.UnitCall {
 	for i, cs := range sites {
 		pos[i] = [2]int{cs.StartLine, cs.StartColumn}
 	}
-	keys := v2.CallBodyKeys(pos)
+	keys := schema.CallBodyKeys(pos)
 	out := make([]dataflow.UnitCall, len(sites))
 	for i, cs := range sites {
 		out[i] = dataflow.UnitCall{Key: keys[i], Lparen: cs.Lparen}

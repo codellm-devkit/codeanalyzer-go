@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // Live tests for the batched deletes (#61). They need a database with a small
@@ -41,19 +41,19 @@ func requireTxLimit(t *testing.T, ctx context.Context, cfg BoltConfig) {
 }
 
 // withBigModule grows a's first module and sets its content_hash to hash.
-func withBigModule(a *v2.Analysis, hash string) {
+func withBigModule(a *schema.Analysis, hash string) {
 	k := firstModuleFile(a)
 	m := a.Application.SymbolTable[k]
 	if m.Functions == nil {
-		m.Functions = map[string]v2.Callable{}
+		m.Functions = map[string]schema.Callable{}
 	}
 	for i := range bigModuleFunctions {
 		name := fmt.Sprintf("generated%d", i)
-		fn := v2.Callable{ID: m.ID + "/" + name, Kind: "function", Signature: m.Package + "." + name,
-			Callables: map[string]v2.Callable{}}
+		fn := schema.Callable{ID: m.ID + "/" + name, Kind: "function", Signature: m.Package + "." + name,
+			Callables: map[string]schema.Callable{}}
 		for j := 1; j <= bigModuleClosures; j++ {
 			c := fmt.Sprintf("closure_%d", j)
-			fn.Callables[c] = v2.Callable{ID: fn.ID + "/" + c, Kind: "lambda", Signature: fn.Signature + "." + c}
+			fn.Callables[c] = schema.Callable{ID: fn.ID + "/" + c, Kind: "lambda", Signature: fn.Signature + "." + c}
 		}
 		m.Functions[name] = fn
 	}
@@ -99,7 +99,7 @@ func TestIntegration_EagerPartialPushPurgesLargeModuleInBatches(t *testing.T) {
 }
 
 // firstModuleFile is the first symbol_table key, the module withBigModule grows.
-func firstModuleFile(a *v2.Analysis) string {
+func firstModuleFile(a *schema.Analysis) string {
 	keys := make([]string, 0, len(a.Application.SymbolTable))
 	for k := range a.Application.SymbolTable {
 		keys = append(keys, k)

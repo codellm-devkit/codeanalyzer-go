@@ -4,12 +4,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 // replaceFacts runs Facts on a project with the given go.mod and go.sum, whose
 // code imports the given paths.
-func replaceFacts(t *testing.T, mod, sum string, imports ...string) map[string]schema.GoDependency {
+func replaceFacts(t *testing.T, mod, sum string, imports ...string) map[string]model.GoDependency {
 	t.Helper()
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{"go.mod": mod, "go.sum": sum, "main.go": "package main\n"})
@@ -17,7 +17,7 @@ func replaceFacts(t *testing.T, mod, sum string, imports ...string) map[string]s
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]schema.GoDependency{}
+	out := map[string]model.GoDependency{}
 	for _, d := range facts.Dependencies {
 		out[d.Name] = d
 	}
@@ -37,7 +37,7 @@ require example.com/x v1.0.0
 replace example.com/x => example.com/y v1.2.0
 `, "example.com/y v1.2.0 h1:AAA=\nexample.com/y v1.2.0/go.mod h1:BBB=\n", "example.com/x/sub")
 
-	want := schema.GoDependency{
+	want := model.GoDependency{
 		Name: "example.com/x", Ecosystem: "golang", Spec: "v1.0.0", Kind: "runtime", Direct: true,
 		LockedVersion: "v1.2.0", LockedIn: "go.sum", ReplacedBy: "example.com/y@v1.2.0", DeclaredIn: "go.mod",
 		ProvidesImports: []string{"example.com/x/sub"}, Prov: []string{"declared", "lockfile"},

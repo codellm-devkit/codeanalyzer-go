@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import (
 	"fmt"
@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 )
 
 // TestCompareOrdinal_MatchesMintedIds: compareOrdinal orders (owner, key)
-// pairs exactly as their minted ids v2.GlobalOrdinal(owner, key) compare,
+// pairs exactly as their minted ids schema.GlobalOrdinal(owner, key) compare,
 // including an owner that is a prefix of the other (a callable and its
 // closure) and the "@"-tag keys, whose ids carry no extra "@".
 func TestCompareOrdinal_MatchesMintedIds(t *testing.T) {
@@ -26,7 +26,7 @@ func TestCompareOrdinal_MatchesMintedIds(t *testing.T) {
 	pick := func(s []string) string { return s[r.IntN(len(s))] }
 	for range 20000 {
 		o1, k1, o2, k2 := pick(owners), pick(keys), pick(owners), pick(keys)
-		want := strings.Compare(v2.GlobalOrdinal(o1, k1), v2.GlobalOrdinal(o2, k2))
+		want := strings.Compare(schema.GlobalOrdinal(o1, k1), schema.GlobalOrdinal(o2, k2))
 		if got := compareOrdinal(o1, k1, o2, k2); got != want {
 			t.Fatalf("compareOrdinal(%q, %q, %q, %q) = %d, want %d", o1, k1, o2, k2, got, want)
 		}
@@ -49,7 +49,7 @@ func TestL4Overlay_DuplicateKeyKeepsSmallerID(t *testing.T) {
 		warned = nil
 		o := newL4Overlay(4, &sdg.Result{}, sigIndex{})
 		for _, id := range order {
-			o.apply(&v2.Callable{ID: id, Body: map[string]v2.BodyNode{}}, key)
+			o.apply(&schema.Callable{ID: id, Body: map[string]schema.BodyNode{}}, key)
 		}
 		if got := o.ids[sdg.Target{Callable: key}]; got != small {
 			t.Errorf("apply order %v: target routes to %s, want %s", order, got, small)
@@ -72,7 +72,7 @@ func TestL4Overlay_QuietSecondWalk(t *testing.T) {
 	o := newL4Overlay(4, &sdg.Result{}, sigIndex{})
 	walk := func() {
 		for _, id := range ids {
-			o.apply(&v2.Callable{ID: id, Body: map[string]v2.BodyNode{}}, key)
+			o.apply(&schema.Callable{ID: id, Body: map[string]schema.BodyNode{}}, key)
 		}
 	}
 	walk()

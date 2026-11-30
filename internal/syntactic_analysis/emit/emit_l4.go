@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import (
 	"cmp"
@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
@@ -23,12 +23,12 @@ var warnf = utils.Warn
 //
 // The sdg IR holds no ids; this overlay mints every one of them:
 //   - a callable's vertices land in its body under their local keys, with
-//     id v2.GlobalOrdinal(callable id, key), kind, of and parent (actuals
+//     id schema.GlobalOrdinal(callable id, key), kind, of and parent (actuals
 //     only); no span and, not being call nodes, no callee key;
 //   - its port edges join its ddg with prov [Prov];
 //   - its summary edges are its summary;
 //   - a stand-in's formals land in its external_symbols entry's body, with
-//     id v2.GlobalOrdinal(external id, key) — <external-id>@formal_in:<i>;
+//     id schema.GlobalOrdinal(external id, key) — <external-id>@formal_in:<i>;
 //   - param_in / param_out endpoints and the degraded callables resolve
 //     through ids, the sdg.Target → id map filled in the same walk that
 //     applies the L3 overlay (externals are known up front, from their
@@ -77,7 +77,7 @@ func (o *l4Overlay) warn(format string, args ...any) {
 // and signature, the key the L3 overlay uses) and adds its L4 overlay: the
 // vertices to its body, the port edges to its ddg (re-sorted by (src, dst,
 // var, prov)), and its summary.
-func (o *l4Overlay) apply(c *v2.Callable, key dataflow.L3Key) {
+func (o *l4Overlay) apply(c *schema.Callable, key dataflow.L3Key) {
 	if o == nil {
 		return
 	}
@@ -106,31 +106,31 @@ func (o *l4Overlay) apply(c *v2.Callable, key dataflow.L3Key) {
 	if len(r.Ddg) > 0 {
 		ddg := slices.Grow(c.Ddg, len(r.Ddg))
 		for _, e := range r.Ddg {
-			ddg = append(ddg, v2.DdgEdge{Src: e.Src, Dst: e.Dst, Var: e.Var, Prov: []string{e.Prov}})
+			ddg = append(ddg, schema.DdgEdge{Src: e.Src, Dst: e.Dst, Var: e.Var, Prov: []string{e.Prov}})
 		}
 		slices.SortStableFunc(ddg, compareDdg)
 		c.Ddg = ddg
 	}
 	if len(r.Summary) > 0 {
-		c.Summary = make([]v2.SummaryEdge, len(r.Summary))
+		c.Summary = make([]schema.SummaryEdge, len(r.Summary))
 		for i, e := range r.Summary {
-			c.Summary[i] = v2.SummaryEdge{Src: e.Src, Dst: e.Dst}
+			c.Summary[i] = schema.SummaryEdge{Src: e.Src, Dst: e.Dst}
 		}
-		slices.SortFunc(c.Summary, func(a, b v2.SummaryEdge) int {
+		slices.SortFunc(c.Summary, func(a, b schema.SummaryEdge) int {
 			return cmp.Or(strings.Compare(a.Src, b.Src), strings.Compare(a.Dst, b.Dst))
 		})
 	}
 }
 
 // vertexNode is the body node of vertex v of the callable or stand-in owner.
-func vertexNode(owner string, v sdg.Vertex) v2.BodyNode {
-	return v2.BodyNode{Kind: string(v.Kind), ID: v2.GlobalOrdinal(owner, v.Key), Parent: v.Parent, Of: v.Of}
+func vertexNode(owner string, v sdg.Vertex) schema.BodyNode {
+	return schema.BodyNode{Kind: string(v.Kind), ID: schema.GlobalOrdinal(owner, v.Key), Parent: v.Parent, Of: v.Of}
 }
 
 // compareDdg orders a callable's ddg by (src, dst, var, prov). L3's own
 // list is sorted by (src, dst, var) with prov ["ssa"] throughout, so the
 // L3 edges keep their relative order.
-func compareDdg(a, b v2.DdgEdge) int {
+func compareDdg(a, b schema.DdgEdge) int {
 	return cmp.Or(
 		strings.Compare(a.Src, b.Src), strings.Compare(a.Dst, b.Dst), strings.Compare(a.Var, b.Var),
 		slices.Compare(a.Prov, b.Prov),
@@ -173,7 +173,7 @@ type mintedEdge struct {
 // owner ids and local keys (compareOrdinal compares the joined ids without
 // building them), so the whole list is never minted at once: on the
 // streaming path each edge's ids exist only while it is written.
-func (o *l4Overlay) paramEdges(list string, edges []sdg.ParamEdge) iter.Seq[v2.ParamEdge] {
+func (o *l4Overlay) paramEdges(list string, edges []sdg.ParamEdge) iter.Seq[schema.ParamEdge] {
 	ms := make([]mintedEdge, 0, len(edges))
 	for i := range edges {
 		e := &edges[i]
@@ -191,14 +191,14 @@ func (o *l4Overlay) paramEdges(list string, edges []sdg.ParamEdge) iter.Seq[v2.P
 		)
 	}
 	slices.SortFunc(ms, compare)
-	return func(yield func(v2.ParamEdge) bool) {
+	return func(yield func(schema.ParamEdge) bool) {
 		for i, m := range ms {
 			if i > 0 && compare(ms[i-1], m) == 0 {
 				continue
 			}
-			if !yield(v2.ParamEdge{
-				Src: v2.GlobalOrdinal(m.src, m.e.Src.Key),
-				Dst: v2.GlobalOrdinal(m.dst, m.e.Dst.Key),
+			if !yield(schema.ParamEdge{
+				Src: schema.GlobalOrdinal(m.src, m.e.Src.Key),
+				Dst: schema.GlobalOrdinal(m.dst, m.e.Dst.Key),
 				Var: m.e.Var,
 			}) {
 				return
@@ -228,13 +228,13 @@ func describeTarget(t sdg.Target) string {
 
 // degraded mints the degradation markers: each callable as its id (sorted,
 // unique), entries sorted by (code, detail); nil when nothing degraded.
-func (o *l4Overlay) degraded() []v2.Degraded {
+func (o *l4Overlay) degraded() []schema.Degraded {
 	if len(o.res.Degraded) == 0 {
 		return nil
 	}
-	out := make([]v2.Degraded, 0, len(o.res.Degraded))
+	out := make([]schema.Degraded, 0, len(o.res.Degraded))
 	for _, d := range o.res.Degraded {
-		v := v2.Degraded{Code: d.Code, Detail: d.Detail, Packages: nonEmpty(d.Packages)}
+		v := schema.Degraded{Code: d.Code, Detail: d.Detail, Packages: nonEmpty(d.Packages)}
 		for _, k := range d.Callables {
 			if id, ok := o.resolve("degraded "+d.Code, sdg.Target{Callable: k}); ok {
 				v.Callables = append(v.Callables, id)
@@ -244,7 +244,7 @@ func (o *l4Overlay) degraded() []v2.Degraded {
 		v.Callables = slices.Compact(v.Callables)
 		out = append(out, v)
 	}
-	slices.SortStableFunc(out, func(a, b v2.Degraded) int {
+	slices.SortStableFunc(out, func(a, b schema.Degraded) int {
 		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.Detail, b.Detail))
 	})
 	return out
@@ -263,7 +263,7 @@ func compareOrdinal(o1, k1, o2, k2 string) int {
 	return compareJoined([3]string{o1, ordinalSep(k1), k1}, [3]string{o2, ordinalSep(k2), k2})
 }
 
-// ordinalSep is what v2.GlobalOrdinal puts between a callable id and k.
+// ordinalSep is what schema.GlobalOrdinal puts between a callable id and k.
 func ordinalSep(k string) string {
 	if strings.HasPrefix(k, "@") {
 		return ""
@@ -303,13 +303,13 @@ func compareJoined(a, b [3]string) int {
 // the whole tree's ids: the application's param_in / param_out (its last
 // two fields) and the envelope's degraded (its last field).
 type lateFields struct {
-	paramIn, paramOut iter.Seq[v2.ParamEdge]
-	degraded          []v2.Degraded
+	paramIn, paramOut iter.Seq[schema.ParamEdge]
+	degraded          []schema.Degraded
 }
 
 // writeParamList writes `,"<key>":[e,e,…]` with each edge as json.Marshal
 // writes it, or nothing when seq is empty (omitempty).
-func writeParamList(w io.Writer, key string, seq iter.Seq[v2.ParamEdge]) error {
+func writeParamList(w io.Writer, key string, seq iter.Seq[schema.ParamEdge]) error {
 	if seq == nil {
 		return nil
 	}

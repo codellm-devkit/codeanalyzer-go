@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 // Fresh-build determinism gate (release-gates.md: `-j N` output byte-identical
 // to `-j 1`, and run-to-run identical).
@@ -33,8 +33,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
@@ -54,7 +54,7 @@ func chiDir(t *testing.T) string {
 // a new symbol-table builder (hence a new Go map) + resolver + emit. Each call
 // is a from-scratch build, which is what makes map-iteration nondeterminism
 // observable across repeated calls.
-func buildChiL2Fresh(t *testing.T, dir string) *v2.Analysis {
+func buildChiL2Fresh(t *testing.T, dir string) *schema.Analysis {
 	t.Helper()
 	b := syntactic_analysis.NewSymbolTableBuilder(dir)
 	st, err := b.Build(nil, true)
@@ -63,7 +63,7 @@ func buildChiL2Fresh(t *testing.T, dir string) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	return Emit(app, testIdentity("chi"), dir, 2, "gate-test", 0, nil, nil)
 }
 

@@ -3,7 +3,7 @@ package neo4j
 import (
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // The :GoCallable signature property is the JSON signature field, the full
@@ -14,17 +14,17 @@ func TestProject_CallableSignatureFromJSONField(t *testing.T) {
 		sig = "github.com/acme/app/worker.Worker.Run"
 		mod = "can://ns/app/go/worker.go"
 	)
-	a := &v2.Analysis{
-		IdentityVersion: 2, SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 1,
-		Application: v2.Application{
+	a := &schema.Analysis{
+		IdentityVersion: 2, SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 1,
+		Application: schema.Application{
 			IdentityVersion: 2, ID: "can://ns/app", Kind: "application",
-			SymbolTable: map[string]v2.Module{
+			SymbolTable: map[string]schema.Module{
 				"worker.go": {
 					ID: mod, Kind: "module",
-					Types: map[string]v2.Type{
+					Types: map[string]schema.Type{
 						"Worker": {
 							ID: mod + "/Worker", Kind: "struct", Signature: "github.com/acme/app/worker.Worker",
-							Callables: map[string]v2.Callable{
+							Callables: map[string]schema.Callable{
 								"Run": {ID: mod + "/Worker/Run", Kind: "method", Signature: sig},
 							},
 						},
@@ -52,12 +52,12 @@ func TestProject_TypeSignatureFromJSONField(t *testing.T) {
 		sig = "github.com/acme/app/worker.Worker"
 		mod = "can://ns/app/go/worker.go"
 	)
-	a := &v2.Analysis{
-		IdentityVersion: 2, SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 1,
-		Application: v2.Application{
+	a := &schema.Analysis{
+		IdentityVersion: 2, SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 1,
+		Application: schema.Application{
 			IdentityVersion: 2, ID: "can://ns/app", Kind: "application",
-			SymbolTable: map[string]v2.Module{
-				"worker.go": {ID: mod, Kind: "module", Types: map[string]v2.Type{
+			SymbolTable: map[string]schema.Module{
+				"worker.go": {ID: mod, Kind: "module", Types: map[string]schema.Type{
 					"Worker": {ID: mod + "/Worker", Kind: "struct", Signature: sig},
 				}},
 			},

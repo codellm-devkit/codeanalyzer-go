@@ -3,7 +3,7 @@ package neo4j
 import (
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // A method declared in b.go but whose receiver type lives in a.go: GO_HAS_METHOD
@@ -16,14 +16,14 @@ func TestProject_CrossFileMethodDeclaredByItsModule(t *testing.T) {
 		typeID   = typeMod + "/T"
 		methodID = declMod + "/T/M"
 	)
-	a := &v2.Analysis{
-		IdentityVersion: 2, SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 1,
-		Application: v2.Application{
+	a := &schema.Analysis{
+		IdentityVersion: 2, SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 1,
+		Application: schema.Application{
 			IdentityVersion: 2, ID: app, Kind: "application",
-			SymbolTable: map[string]v2.Module{
-				"a.go": {ID: typeMod, Kind: "module", Types: map[string]v2.Type{
+			SymbolTable: map[string]schema.Module{
+				"a.go": {ID: typeMod, Kind: "module", Types: map[string]schema.Type{
 					"T": {ID: typeID, Kind: "struct", Signature: "example.com/xf.T",
-						Callables: map[string]v2.Callable{
+						Callables: map[string]schema.Callable{
 							"example.com/xf.T.M": {ID: methodID, Kind: "method", Signature: "example.com/xf.T.M", SourceFile: "b.go"},
 						}},
 				}},

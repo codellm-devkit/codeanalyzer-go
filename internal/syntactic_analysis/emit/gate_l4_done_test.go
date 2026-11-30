@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 // The L4 "done" gate (spec §8): on the HTTP → SQL fixture
 // testdata/dataflow/httpsql, the emitted JSON graph carries a flow from an
@@ -15,8 +15,8 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
@@ -24,7 +24,7 @@ import (
 
 // sdgGraph is the emitted JSON's dependence graph over global body node ids:
 // every callable's ddg, cdg and summary edges (local keys minted with
-// v2.GlobalOrdinal) and the application's param_in and param_out — the
+// schema.GlobalOrdinal) and the application's param_in and param_out — the
 // edge families the SDK's slice and taint walks follow. Each edge records
 // its family, so a path can be checked for the hops it takes.
 type sdgGraph struct {
@@ -36,11 +36,11 @@ type sdgHop struct {
 	v          string // the edge's var (ddg, param_in, param_out); "" for cdg and summary
 }
 
-func newSDGGraph(a *v2.Analysis) *sdgGraph {
+func newSDGGraph(a *schema.Analysis) *sdgGraph {
 	g := &sdgGraph{succ: map[string][]sdgHop{}}
 	add := func(src, dst, family, v string) { g.succ[src] = append(g.succ[src], sdgHop{dst, family, v}) }
 	for _, c := range l4Callables(a) {
-		id := func(k string) string { return v2.GlobalOrdinal(c.ID, k) }
+		id := func(k string) string { return schema.GlobalOrdinal(c.ID, k) }
 		for _, e := range c.Ddg {
 			add(id(e.Src), id(e.Dst), "ddg", e.Var)
 		}
@@ -137,13 +137,13 @@ func TestGateL4_HTTPToSQLPath(t *testing.T) {
 		}
 		return found[0]
 	}
-	mod := v2.ModuleID(app, "httpsql.go")
+	mod := schema.ModuleID(app, "httpsql.go")
 	pkg := "example.com/dataflow/httpsql."
-	fn := func(name string) string { return v2.CallableID(mod, pkg+name) }
-	closure := func(name string) string { return v2.CallableID(fn(name), pkg+name+".closure_1") }
-	method := func(typ, m string) string { return v2.CallableID(v2.TypeID(mod, pkg+typ), pkg+typ+"."+m) }
+	fn := func(name string) string { return schema.CallableID(mod, pkg+name) }
+	closure := func(name string) string { return schema.CallableID(fn(name), pkg+name+".closure_1") }
+	method := func(typ, m string) string { return schema.CallableID(schema.TypeID(mod, pkg+typ), pkg+typ+"."+m) }
 
-	sink := vertex(v2.ExternalID(app, "database/sql", "DB.Query"), "formal_in", "query")
+	sink := vertex(schema.ExternalID(app, "database/sql", "DB.Query"), "formal_in", "query")
 	if sink != "can://httpsql/httpsql/@external/database/sql/DB/Query@formal_in:1" {
 		t.Fatalf("sink vertex %s", sink)
 	}
@@ -209,7 +209,7 @@ func TestGateL4_HTTPToSQLPath(t *testing.T) {
 
 // buildHTTPSQLWithModels is buildL4 over testdata/dataflow/httpsql with
 // --library-models models, uncached.
-func buildHTTPSQLWithModels(t *testing.T, models sdg.Models) *v2.Analysis {
+func buildHTTPSQLWithModels(t *testing.T, models sdg.Models) *schema.Analysis {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
 	dir, err := filepath.Abs(filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "testdata", "dataflow", "httpsql"))
@@ -223,7 +223,7 @@ func buildHTTPSQLWithModels(t *testing.T, models sdg.Models) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	units := b.L3Units(st)
 	res := dataflow.RunWithSideTables(b.Fset(), units, 3, 4)
 	l4 := sdg.Run(sdg.Input{
@@ -263,26 +263,26 @@ func TestGateL4_HTTPToSQLSanitizerIsSDKSemantics(t *testing.T) {
 	plain := buildL4(t, "dataflow/httpsql").l4
 	modelled := buildHTTPSQLWithModels(t, sdg.Models{"strconv/Atoi": {}})
 	app := modelled.Application.ID
-	mod := v2.ModuleID(app, "httpsql.go")
+	mod := schema.ModuleID(app, "httpsql.go")
 	pkg := "example.com/dataflow/httpsql."
-	sanFind := v2.CallableID(v2.TypeID(mod, pkg+"sqlRepo"), pkg+"sqlRepo.SanitizedFind")
-	handler := v2.CallableID(v2.CallableID(mod, pkg+"SanitizedHandler"), pkg+"SanitizedHandler.closure_1")
-	sink := v2.ExternalID(app, "database/sql", "DB.Query") + "@formal_in:1"
-	r := v2.GlobalOrdinal(handler, "@formal_in:1")
-	id := v2.GlobalOrdinal(sanFind, "@formal_in:1")
-	recv := v2.GlobalOrdinal(sanFind, "@formal_in:0")
+	sanFind := schema.CallableID(schema.TypeID(mod, pkg+"sqlRepo"), pkg+"sqlRepo.SanitizedFind")
+	handler := schema.CallableID(schema.CallableID(mod, pkg+"SanitizedHandler"), pkg+"SanitizedHandler.closure_1")
+	sink := schema.ExternalID(app, "database/sql", "DB.Query") + "@formal_in:1"
+	r := schema.GlobalOrdinal(handler, "@formal_in:1")
+	id := schema.GlobalOrdinal(sanFind, "@formal_in:1")
+	recv := schema.GlobalOrdinal(sanFind, "@formal_in:0")
 
-	callable := func(a *v2.Analysis, cid string) v2.Callable {
+	callable := func(a *schema.Analysis, cid string) schema.Callable {
 		for _, c := range l4Callables(a) {
 			if c.ID == cid {
 				return c
 			}
 		}
 		t.Fatalf("no callable %s", cid)
-		return v2.Callable{}
+		return schema.Callable{}
 	}
 	// The Atoi call site: the actual_in whose param_in reaches strconv/Atoi.
-	atoi := v2.ExternalID(app, "strconv", "Atoi")
+	atoi := schema.ExternalID(app, "strconv", "Atoi")
 	var atoiSite string
 	for _, e := range modelled.Application.ParamIn {
 		if strings.HasPrefix(e.Dst, atoi+"@") && strings.HasPrefix(e.Src, sanFind+"@") {
@@ -293,7 +293,7 @@ func TestGateL4_HTTPToSQLSanitizerIsSDKSemantics(t *testing.T) {
 	if atoiSite == "" {
 		t.Fatal("no param_in from SanitizedFind to strconv/Atoi")
 	}
-	sitesSummary := func(a *v2.Analysis) int {
+	sitesSummary := func(a *schema.Analysis) int {
 		n := 0
 		for _, e := range callable(a, sanFind).Summary {
 			if strings.HasPrefix(e.Src, atoiSite+"/") {

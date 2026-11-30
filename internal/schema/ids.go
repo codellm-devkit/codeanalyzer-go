@@ -1,4 +1,4 @@
-package v2
+package schema
 
 import (
 	"crypto/sha256"
@@ -101,7 +101,7 @@ func ModuleID(appID, relPath string) string {
 }
 
 // PackageID builds the id of a :Package node: the version-less purl
-// pkg:<ecosystem>/<name> (spec v2-artifacts). The sibling analyzers use the same
+// pkg:<ecosystem>/<name> (spec artifacts). The sibling analyzers use the same
 // form (pkg:pypi/<name>, pkg:npm/<name>), so every analyzer of one repository
 // converges on one package node. It is the one place a package id is built.
 func PackageID(ecosystem, name string) string {
@@ -234,7 +234,7 @@ func NewSpan(startLine, startCol, endLine, endCol, fromByte, toByte int) Span {
 }
 
 // Slice returns the node's source text: module source sliced by the span's byte
-// offsets. It is the O(1) replacement for the v1 per-node `code` field. Out-of-
+// offsets. It is the O(1) way to recover a node's text. Out-of-
 // range or inverted offsets yield "" rather than panicking, so a malformed span
 // degrades gracefully.
 func (s Span) Slice(source string) string {

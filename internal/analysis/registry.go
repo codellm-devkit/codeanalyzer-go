@@ -4,7 +4,7 @@ package analysis
 import (
 	"fmt"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -63,7 +63,7 @@ func orderPasses(passes []AnalysisPass) ([]AnalysisPass, error) {
 // RunPipeline runs all registered passes over app in dependency order,
 // merging each result into the running application before the next pass.
 // Pass output is deliberately not cached — out-of-tree enrichment must not go stale.
-func RunPipeline(app *schema.GoApplication, ctx AnalysisContext) error {
+func RunPipeline(app *model.GoApplication, ctx AnalysisContext) error {
 	ordered, err := orderPasses(registeredPasses)
 	if err != nil {
 		return err

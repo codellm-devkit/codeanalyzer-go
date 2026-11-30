@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // The artifacts are written one at a time, and each source is escaped straight
@@ -25,7 +25,7 @@ const sourceMarker = "\x00source"
 
 // artifactsHole is the bytes json.Marshal writes for the stand-in map.
 var artifactsHole = func() []byte {
-	b, err := json.Marshal(map[string]v2.Artifact{artifactsHoleKey: {}})
+	b, err := json.Marshal(map[string]schema.Artifact{artifactsHoleKey: {}})
 	if err != nil {
 		panic(err)
 	}
@@ -42,14 +42,14 @@ var sourceNeedle = func() []byte {
 
 // writeWithArtifacts writes seg, with the stand-in artifacts map replaced by
 // arts written one at a time. With no artifacts it writes seg unchanged.
-func writeWithArtifacts(w io.Writer, seg []byte, arts map[string]v2.Artifact) error {
+func writeWithArtifacts(w io.Writer, seg []byte, arts map[string]schema.Artifact) error {
 	if len(arts) == 0 {
 		_, err := w.Write(seg)
 		return err
 	}
 	i := bytes.Index(seg, artifactsHole)
 	if i < 0 {
-		return fmt.Errorf("v2emit: no artifacts stand-in in the envelope")
+		return fmt.Errorf("emit: no artifacts stand-in in the envelope")
 	}
 	if _, err := w.Write(seg[:i]); err != nil {
 		return err
@@ -63,7 +63,7 @@ func writeWithArtifacts(w io.Writer, seg []byte, arts map[string]v2.Artifact) er
 
 // writeArtifacts writes arts as json.Marshal writes the map: keys in sorted
 // order, each a JSON string.
-func writeArtifacts(w io.Writer, arts map[string]v2.Artifact) error {
+func writeArtifacts(w io.Writer, arts map[string]schema.Artifact) error {
 	keys := make([]string, 0, len(arts))
 	for k := range arts {
 		keys = append(keys, k)
@@ -93,7 +93,7 @@ func writeArtifacts(w io.Writer, arts map[string]v2.Artifact) error {
 }
 
 // writeArtifact writes a as json.Marshal does, with its source streamed.
-func writeArtifact(w io.Writer, a v2.Artifact) error {
+func writeArtifact(w io.Writer, a schema.Artifact) error {
 	src := a.Source
 	if src != "" {
 		a.Source = sourceMarker
@@ -108,7 +108,7 @@ func writeArtifact(w io.Writer, a v2.Artifact) error {
 	}
 	i := bytes.Index(data, sourceNeedle)
 	if i < 0 {
-		return fmt.Errorf("v2emit: no source stand-in in artifact %s", a.Path)
+		return fmt.Errorf("emit: no source stand-in in artifact %s", a.Path)
 	}
 	if _, err := w.Write(data[:i+len(`"source":`)]); err != nil {
 		return err

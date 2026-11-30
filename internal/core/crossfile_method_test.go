@@ -9,8 +9,8 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/core"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // crossFileProject: T is declared in a.go, its method M in b.go, a package-level
@@ -33,7 +33,7 @@ func crossFileProject(t *testing.T) string {
 }
 
 // analyzeL2 runs the real pipeline at -a 2 and returns the analysis.json tree as
-// generic maps (the v2 Go structs are not needed for these checks).
+// generic maps (the schema's Go structs are not needed for these checks).
 func analyzeL2(t *testing.T, dir string) map[string]any {
 	t.Helper()
 	opts := options.AnalysisOptions{
@@ -44,11 +44,11 @@ func analyzeL2(t *testing.T, dir string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity, err := v2.ResolveIdentity("xf", nil)
+	identity, err := schema.ResolveIdentity("xf", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := v2emit.Emit(app, identity, dir, int(opts.Level), "test", 0, nil, nil)
+	payload := emit.Emit(app, identity, dir, int(opts.Level), "test", 0, nil, nil)
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		t.Fatal(err)

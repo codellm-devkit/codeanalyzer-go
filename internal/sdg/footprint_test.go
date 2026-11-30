@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 const configSpell = sdgPkg + "::Config"
@@ -347,7 +347,7 @@ func TestFootprint_L2FallbackHonoursTargetPath(t *testing.T) {
 			delete(d.sites, site)
 		}
 	}
-	in.CallGraph = []schema.GoCallEdge{{Source: src.Signature, SourcePath: src.Path, Target: b.Signature, TargetPath: b.Path}}
+	in.CallGraph = []model.GoCallEdge{{Source: src.Signature, SourcePath: src.Path, Target: b.Signature, TargetPath: b.Path}}
 	_, callees := callGraph(in, d)
 	if got, want := callees[Target{Callable: src}], []Target{{Callable: b}}; !slices.Equal(got, want) {
 		t.Errorf("callees(%s) = %v, want %v", src.Signature, got, want)

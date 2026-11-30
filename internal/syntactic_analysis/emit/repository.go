@@ -1,28 +1,28 @@
-package v2emit
+package emit
 
 import (
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 )
 
 // artifactID is an artifact's durable id: the application root, then the
-// artifact segment and the repo-relative path (spec v2-artifacts).
+// artifact segment and the repo-relative path (spec artifacts).
 func artifactID(appID, relPath string) string {
 	return appID + "/artifact/" + relPath
 }
 
-// emitRepository maps the repository facts onto the v2 layer. Artifacts are
+// emitRepository maps the repository facts onto the output layer. Artifacts are
 // keyed by path; dependencies keep the facts' order (sorted by module path) and
 // point at their go.mod artifact, and a locked one at its go.sum artifact, by id. A nil facts set emits nothing.
-func emitRepository(appID string, facts *schema.RepositoryFacts) (map[string]v2.Artifact, []v2.Dependency) {
+func emitRepository(appID string, facts *model.RepositoryFacts) (map[string]schema.Artifact, []schema.Dependency) {
 	if facts == nil {
 		return nil, nil
 	}
-	var arts map[string]v2.Artifact
+	var arts map[string]schema.Artifact
 	if len(facts.Artifacts) > 0 {
-		arts = make(map[string]v2.Artifact, len(facts.Artifacts))
+		arts = make(map[string]schema.Artifact, len(facts.Artifacts))
 		for path, a := range facts.Artifacts {
-			arts[path] = v2.Artifact{
+			arts[path] = schema.Artifact{
 				ID:         artifactID(appID, path),
 				Kind:       "artifact",
 				Path:       a.Path,
@@ -35,7 +35,7 @@ func emitRepository(appID string, facts *schema.RepositoryFacts) (map[string]v2.
 			}
 		}
 	}
-	var deps []v2.Dependency
+	var deps []schema.Dependency
 	for _, d := range facts.Dependencies {
 		declared, lockedIn := "", ""
 		if d.DeclaredIn != "" {
@@ -44,7 +44,7 @@ func emitRepository(appID string, facts *schema.RepositoryFacts) (map[string]v2.
 		if d.LockedIn != "" {
 			lockedIn = artifactID(appID, d.LockedIn)
 		}
-		deps = append(deps, v2.Dependency{
+		deps = append(deps, schema.Dependency{
 			Name:            d.Name,
 			Ecosystem:       d.Ecosystem,
 			Spec:            d.Spec,

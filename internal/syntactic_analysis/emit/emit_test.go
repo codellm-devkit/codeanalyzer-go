@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import (
 	"encoding/json"
@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
 
@@ -24,7 +24,7 @@ func greeterDir(t *testing.T) string {
 }
 
 // buildGreeter runs the real symbol-table builder over the greeter fixture.
-func buildGreeter(t *testing.T) (*schema.GoApplication, string) {
+func buildGreeter(t *testing.T) (*model.GoApplication, string) {
 	t.Helper()
 	dir := greeterDir(t)
 	b := syntactic_analysis.NewSymbolTableBuilder(dir)
@@ -32,7 +32,7 @@ func buildGreeter(t *testing.T) (*schema.GoApplication, string) {
 	if err != nil {
 		t.Fatalf("symbol table build failed: %v", err)
 	}
-	return &schema.GoApplication{SymbolTable: st, CallGraph: []schema.GoCallEdge{}}, dir
+	return &model.GoApplication{SymbolTable: st, CallGraph: []model.GoCallEdge{}}, dir
 }
 
 func TestEmit_Envelope(t *testing.T) {
@@ -87,7 +87,7 @@ func TestEmit_CallableBodyAndSpanSlice(t *testing.T) {
 	out := Emit(app, testIdentity("greeter"), dir, 1, "test", 0, nil, nil)
 
 	mod := out.Application.SymbolTable["main.go"]
-	var main v2.Callable
+	var main schema.Callable
 	found := false
 	for _, fn := range mod.Functions {
 		if fn.Signature != "" && strings.HasSuffix(fn.Signature, ".main") {
@@ -131,14 +131,14 @@ func TestEmit_CalleeSerializesAsNull(t *testing.T) {
 	if !strings.Contains(string(data), `"callee":null`) {
 		t.Error("expected at least one call node to serialize callee as null at L1")
 	}
-	// The v1-only keys must be gone.
+	// The model-only keys must be gone.
 	for _, banned := range []string{`"symbol_table"`, `"call_graph"`} {
 		if !strings.Contains(string(data), banned) {
-			t.Errorf("expected v2 payload to contain %s", banned)
+			t.Errorf("expected the payload to contain %s", banned)
 		}
 	}
 	if strings.Contains(string(data), `"is_constructor_call"`) {
-		t.Error("v2 payload should not contain dropped is_constructor_call")
+		t.Error("the payload should not contain dropped is_constructor_call")
 	}
 }
 
@@ -184,8 +184,8 @@ func keys[V any](m map[string]V) []string {
 	return out
 }
 
-func testIdentity(name string) v2.Identity {
-	i, e := v2.ResolveIdentity(name, nil)
+func testIdentity(name string) schema.Identity {
+	i, e := schema.ResolveIdentity(name, nil)
 	if e != nil {
 		panic(e)
 	}

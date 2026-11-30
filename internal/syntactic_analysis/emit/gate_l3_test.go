@@ -1,6 +1,6 @@
-package v2emit
+package emit
 
-// L3 conformance gate for the v2 emitter.
+// L3 conformance gate for the emitter.
 //
 // L3 completes each callable's body (statement / branch / loop / switch /
 // return / entry / exit nodes around the L1 call nodes) and adds the
@@ -11,7 +11,7 @@ package v2emit
 //   - every callable with a body has @entry / @exit and a non-empty cfg
 //   - no dangling endpoint: every cfg / cdg / ddg endpoint and every parent
 //     is a key of the callable's own body; ddg prov is ["ssa"]
-//   - every body node id is v2.GlobalOrdinal(callable id, key)
+//   - every body node id is schema.GlobalOrdinal(callable id, key)
 //   - json(-a 2) ⊆ json(-a 3), modulo the sanctioned additions
 //   - spans slice to the statement text, cross-file methods included
 //   - every side-table entry lands on an emitted callable
@@ -27,15 +27,15 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
 
 type l3Fixture struct {
-	st     map[string]schema.GoFile
-	l2, l3 *v2.Analysis
+	st     map[string]model.GoFile
+	l2, l3 *schema.Analysis
 	res    map[dataflow.L3Key]dataflow.Result
 }
 
@@ -65,7 +65,7 @@ func buildL3(t *testing.T, name string) *l3Fixture {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	res := dataflow.Run(b.Fset(), b.L3Units(st), 3, 4)
 	fx := &l3Fixture{
 		st:  st,
@@ -77,19 +77,19 @@ func buildL3(t *testing.T, name string) *l3Fixture {
 	return fx
 }
 
-// emitted is one callable of the v2 tree with its v1 source and the file its
+// emitted is one callable of the output tree with its model source and the file its
 // spans index.
 type emitted struct {
-	v1       schema.GoCallable
-	v2       v2.Callable
+	in       model.GoCallable
+	out      schema.Callable
 	declFile string
 }
 
-// pairCallables walks the v1 symbol table and the v2 tree in parallel.
-func pairCallables(st map[string]schema.GoFile, out *v2.Analysis) []emitted {
+// pairCallables walks the model's symbol table and the output tree in parallel.
+func pairCallables(st map[string]model.GoFile, out *schema.Analysis) []emitted {
 	var all []emitted
-	var walk func(c1 schema.GoCallable, c2 v2.Callable, encl string)
-	walk = func(c1 schema.GoCallable, c2 v2.Callable, encl string) {
+	var walk func(c1 model.GoCallable, c2 schema.Callable, encl string)
+	walk = func(c1 model.GoCallable, c2 schema.Callable, encl string) {
 		file := encl
 		if c2.SourceFile != "" {
 			file = c2.SourceFile
@@ -110,7 +110,7 @@ func pairCallables(st map[string]schema.GoFile, out *v2.Analysis) []emitted {
 			}
 		}
 	}
-	sort.Slice(all, func(i, j int) bool { return all[i].v2.ID < all[j].v2.ID })
+	sort.Slice(all, func(i, j int) bool { return all[i].out.ID < all[j].out.ID })
 	return all
 }
 
@@ -127,17 +127,17 @@ func gateEntryExit(t *testing.T, name string, floor int) {
 	}
 	withBody := 0
 	for _, e := range pairCallables(fx.st, fx.l3) {
-		if e.v1.Code == "" {
+		if e.in.Code == "" {
 			continue // bodyless (interface method)
 		}
 		withBody++
 		for _, k := range []string{"@entry", "@exit"} {
-			if _, ok := e.v2.Body[k]; !ok {
-				t.Errorf("%s: no %s body node", e.v2.ID, k)
+			if _, ok := e.out.Body[k]; !ok {
+				t.Errorf("%s: no %s body node", e.out.ID, k)
 			}
 		}
-		if len(e.v2.Cfg) == 0 {
-			t.Errorf("%s: empty cfg", e.v2.ID)
+		if len(e.out.Cfg) == 0 {
+			t.Errorf("%s: empty cfg", e.out.ID)
 		}
 	}
 	if withBody < floor {
@@ -150,7 +150,7 @@ func TestGateL3_EveryEdgeEndpointIsABodyKey(t *testing.T) {
 		fx := buildL3(t, name)
 		edges := 0
 		for _, e := range pairCallables(fx.st, fx.l3) {
-			c := e.v2
+			c := e.out
 			in := func(list, k string) {
 				if _, ok := c.Body[k]; !ok {
 					t.Errorf("%s: %s endpoint %q is not a body key", c.ID, list, k)
@@ -188,21 +188,21 @@ func TestGateL3_EveryEdgeEndpointIsABodyKey(t *testing.T) {
 func TestGateL3_BodyNodeIDsAreGlobalOrdinals(t *testing.T) {
 	fx := buildL3(t, "dataflow")
 	for _, e := range pairCallables(fx.st, fx.l3) {
-		for k, n := range e.v2.Body {
-			if want := v2.GlobalOrdinal(e.v2.ID, k); n.ID != want {
-				t.Errorf("%s body %s id = %q, want %q", e.v2.ID, k, n.ID, want)
+		for k, n := range e.out.Body {
+			if want := schema.GlobalOrdinal(e.out.ID, k); n.ID != want {
+				t.Errorf("%s body %s id = %q, want %q", e.out.ID, k, n.ID, want)
 			}
 		}
 	}
 	// Below L3 every body node carries the same id (R15, Python parity:
 	// stamp_body_ids runs at L1); parent is still L3+ only.
 	for _, e := range pairCallables(fx.st, fx.l2) {
-		for k, n := range e.v2.Body {
-			if want := v2.GlobalOrdinal(e.v2.ID, k); n.ID != want {
-				t.Errorf("L2 %s body %s id = %q, want %q", e.v2.ID, k, n.ID, want)
+		for k, n := range e.out.Body {
+			if want := schema.GlobalOrdinal(e.out.ID, k); n.ID != want {
+				t.Errorf("L2 %s body %s id = %q, want %q", e.out.ID, k, n.ID, want)
 			}
 			if n.Parent != "" {
-				t.Errorf("L2 %s body %s carries parent %q", e.v2.ID, k, n.Parent)
+				t.Errorf("L2 %s body %s carries parent %q", e.out.ID, k, n.Parent)
 			}
 		}
 	}
@@ -234,7 +234,7 @@ func TestGateL3_SupersetOfL2(t *testing.T) {
 	}
 }
 
-func toAny(t *testing.T, a *v2.Analysis) map[string]any {
+func toAny(t *testing.T, a *schema.Analysis) map[string]any {
 	t.Helper()
 	data, err := json.Marshal(a)
 	if err != nil {
@@ -311,25 +311,25 @@ func TestGateL3_SpansSliceToStatementText(t *testing.T) {
 	}
 	for _, name := range []string{"dataflow", "multipackage"} {
 		fx := buildL3(t, name)
-		l2 := map[string]v2.Callable{}
+		l2 := map[string]schema.Callable{}
 		for _, e := range pairCallables(fx.st, fx.l2) {
-			l2[e.v2.ID] = e.v2
+			l2[e.out.ID] = e.out
 		}
 		checked, crossFile := 0, 0
 		for _, e := range pairCallables(fx.st, fx.l3) {
 			src := fx.l3.Application.SymbolTable[e.declFile].Source
-			for k, n := range e.v2.Body {
+			for k, n := range e.out.Body {
 				text := n.Span.Slice(src)
 				switch n.Kind {
 				case "entry", "exit":
 					continue
 				case "call":
-					if l1 := l2[e.v2.ID].Body[k]; l1.Span != n.Span {
-						t.Errorf("%s call %s span %v, L1 %v", e.v2.ID, k, n.Span, l1.Span)
+					if l1 := l2[e.out.ID].Body[k]; l1.Span != n.Span {
+						t.Errorf("%s call %s span %v, L1 %v", e.out.ID, k, n.Span, l1.Span)
 					}
 				case "statement":
 					if strings.TrimSpace(text) == "" || text != strings.TrimSpace(text) {
-						t.Errorf("%s %s statement span slices to %q", e.v2.ID, k, text)
+						t.Errorf("%s %s statement span slices to %q", e.out.ID, k, text)
 					}
 				default:
 					ok := false
@@ -337,14 +337,14 @@ func TestGateL3_SpansSliceToStatementText(t *testing.T) {
 						ok = ok || strings.HasPrefix(text, p)
 					}
 					if !ok {
-						t.Errorf("%s %s (%s) span slices to %q", e.v2.ID, k, n.Kind, text)
+						t.Errorf("%s %s (%s) span slices to %q", e.out.ID, k, n.Kind, text)
 					}
 				}
-				if want := v2.LocalID(n.Span.Start[0], n.Span.Start[1]); n.Kind != "call" && !strings.HasPrefix(k, want) {
-					t.Errorf("%s %s span starts at %s", e.v2.ID, k, want)
+				if want := schema.LocalID(n.Span.Start[0], n.Span.Start[1]); n.Kind != "call" && !strings.HasPrefix(k, want) {
+					t.Errorf("%s %s span starts at %s", e.out.ID, k, want)
 				}
 				checked++
-				if e.v2.SourceFile != "" {
+				if e.out.SourceFile != "" {
 					crossFile++
 				}
 			}
@@ -362,7 +362,7 @@ func TestEmitL3_NoOrphanSideTableEntries(t *testing.T) {
 	fx := buildL3(t, "dataflow")
 	seen := map[dataflow.L3Key]bool{}
 	for _, e := range pairCallables(fx.st, fx.l3) {
-		seen[dataflow.L3Key{Path: e.declFile, Signature: e.v2.Signature}] = true
+		seen[dataflow.L3Key{Path: e.declFile, Signature: e.out.Signature}] = true
 	}
 	for k := range fx.res {
 		if !seen[k] {
@@ -383,7 +383,7 @@ func TestEmitL3_NoOrphanSideTableEntries(t *testing.T) {
 // closure and for every body node inside it.
 func TestGateL3_CrossFileClosureSourceFile(t *testing.T) {
 	fx := buildL3(t, "dataflow")
-	for _, out := range []*v2.Analysis{fx.l2, fx.l3} {
+	for _, out := range []*schema.Analysis{fx.l2, fx.l3} {
 		mod := mustModule(t, out, "xfile/a.go")
 		run, ok := mod.Types["T"].Callables["example.com/dataflow/xfile.T.Run"]
 		if !ok {
@@ -398,16 +398,16 @@ func TestGateL3_CrossFileClosureSourceFile(t *testing.T) {
 			t.Fatalf("nested closure missing; have %v", keys(add.Callables))
 		}
 		src := mustModule(t, out, "xfile/b.go").Source
-		for _, c := range []v2.Callable{run, add, inc} {
+		for _, c := range []schema.Callable{run, add, inc} {
 			if c.SourceFile != "xfile/b.go" {
 				t.Errorf("L%d %s source_file = %q, want xfile/b.go", out.MaxLevel, c.ID, c.SourceFile)
 			}
 		}
-		// Callable spans are line-level (v1 records closure lines only), so
+		// Callable spans are line-level (the model records closure lines only), so
 		// the slice starts at the line's first column: it holds the closure's
 		// func literal from its opening to its closing brace.
 		for _, w := range []struct {
-			c    v2.Callable
+			c    schema.Callable
 			head string
 		}{{add, "add := func(d int) int {"}, {inc, "inc := func() {"}} {
 			text := strings.TrimSpace(w.c.Span.Slice(src))
@@ -419,7 +419,7 @@ func TestGateL3_CrossFileClosureSourceFile(t *testing.T) {
 			continue
 		}
 		for _, w := range []struct {
-			c    v2.Callable
+			c    schema.Callable
 			key  string
 			text string
 		}{{add, "6:3", "t.n += d"}, {add, "11:3", "return t.n"}, {inc, "8:4", "t.n++"}} {
@@ -503,7 +503,7 @@ func TestSymbolTable_MethodDeclaredAboveItsType(t *testing.T) {
 	fx := buildL3(t, "dataflow")
 	const sig = "example.com/dataflow/flow.early.Bump"
 
-	find := func(out *v2.Analysis) (v2.Callable, bool) {
+	find := func(out *schema.Analysis) (schema.Callable, bool) {
 		for _, mod := range out.Application.SymbolTable {
 			for _, ty := range mod.Types {
 				for _, m := range ty.Callables {
@@ -513,14 +513,14 @@ func TestSymbolTable_MethodDeclaredAboveItsType(t *testing.T) {
 				}
 			}
 		}
-		return v2.Callable{}, false
+		return schema.Callable{}, false
 	}
 
 	bump, ok := find(fx.l2)
 	if !ok {
 		t.Fatalf("no callable %s under type early at -a 2", sig)
 	}
-	var call *v2.BodyNode
+	var call *schema.BodyNode
 	for _, n := range bump.Body {
 		n := n
 		if n.Kind == "call" {

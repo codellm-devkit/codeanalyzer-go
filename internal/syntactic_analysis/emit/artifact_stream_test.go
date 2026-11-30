@@ -1,4 +1,4 @@
-package v2emit
+package emit
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // TestWriteJSONString_EqualsMarshal: the streaming string writer writes the
@@ -44,20 +44,20 @@ func TestWriteJSONString_EqualsMarshal(t *testing.T) {
 	}
 }
 
-func artifactTree(sources map[string]string) *v2.Analysis {
-	arts := map[string]v2.Artifact{}
+func artifactTree(sources map[string]string) *schema.Analysis {
+	arts := map[string]schema.Artifact{}
 	for p, src := range sources {
 		ext := "none"
 		if src != "" {
 			ext = "full"
 		}
-		arts[p] = v2.Artifact{ID: "can://a/a/artifact/" + p, Kind: "artifact", Path: p, Format: "text",
+		arts[p] = schema.Artifact{ID: "can://a/a/artifact/" + p, Kind: "artifact", Path: p, Format: "text",
 			SizeBytes: int64(len(src)), SHA256: "x", Source: src, Extraction: ext}
 	}
-	return &v2.Analysis{IdentityVersion: 2, SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 1,
-		Application: v2.Application{IdentityVersion: 2, ID: "can://a/a", Kind: "application",
-			SymbolTable: map[string]v2.Module{}, Artifacts: arts,
-			Dependencies: []v2.Dependency{{Name: "example.com/x", Ecosystem: "golang", Kind: "runtime", Prov: []string{"declared"}}}}}
+	return &schema.Analysis{IdentityVersion: 2, SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 1,
+		Application: schema.Application{IdentityVersion: 2, ID: "can://a/a", Kind: "application",
+			SymbolTable: map[string]schema.Module{}, Artifacts: arts,
+			Dependencies: []schema.Dependency{{Name: "example.com/x", Ecosystem: "golang", Kind: "runtime", Prov: []string{"declared"}}}}}
 }
 
 // TestEncode_ArtifactsByteIdenticalToMarshal (#80): with the artifacts written

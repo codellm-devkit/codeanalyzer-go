@@ -10,7 +10,7 @@ import (
 	"golang.org/x/tools/go/ssa"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 const sdgPkg = "example.com/dataflow/sdg"
@@ -38,7 +38,7 @@ func runDispatch(t *testing.T) (Input, Result, *dispatch) {
 
 // hasEdge reports whether edges holds src → dst (src declared in sdg.go)
 // with prov ["vta"] and weight 1.
-func hasVTAEdge(edges []schema.GoCallEdge, src, dst string) bool {
+func hasVTAEdge(edges []model.GoCallEdge, src, dst string) bool {
 	for _, e := range edges {
 		if e.Source == src && e.Target == dst && e.SourcePath == sdgFile {
 			return slices.Equal(e.Provenance, []string{"vta"}) && e.Weight == 1
@@ -47,7 +47,7 @@ func hasVTAEdge(edges []schema.GoCallEdge, src, dst string) bool {
 	return false
 }
 
-func hasEdgeTo(edges []schema.GoCallEdge, src, dst string) bool {
+func hasEdgeTo(edges []model.GoCallEdge, src, dst string) bool {
 	for _, e := range edges {
 		if e.Source == src && e.Target == dst {
 			return true
@@ -218,8 +218,8 @@ func TestVTA_EdgesNewSortedAndResolvable(t *testing.T) {
 		units[u.Key] = true
 	}
 	sigs := map[string]bool{} // every callable the emitter indexes, closures included
-	var walk func(c schema.GoCallable)
-	walk = func(c schema.GoCallable) {
+	var walk func(c model.GoCallable)
+	walk = func(c model.GoCallable) {
 		sigs[c.Signature] = true
 		for _, ic := range c.InnerCallables {
 			walk(ic)
@@ -262,7 +262,7 @@ func TestVTA_EdgesNewSortedAndResolvable(t *testing.T) {
 func TestVTA_Deterministic(t *testing.T) {
 	_, a, da := runDispatch(t)
 	_, b, db := runDispatch(t)
-	if !slices.EqualFunc(a.CallEdges, b.CallEdges, func(x, y schema.GoCallEdge) bool {
+	if !slices.EqualFunc(a.CallEdges, b.CallEdges, func(x, y model.GoCallEdge) bool {
 		return x.Source == y.Source && x.Target == y.Target && x.SourcePath == y.SourcePath && x.TargetPath == y.TargetPath &&
 			slices.Equal(x.Provenance, y.Provenance) && x.Weight == y.Weight
 	}) {

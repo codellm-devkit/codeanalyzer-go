@@ -7,13 +7,13 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 )
 
-func edge(src, tgt string, weight int, prov ...string) schema.GoCallEdge {
-	return schema.GoCallEdge{Source: src, Target: tgt, Weight: weight, Provenance: prov}
+func edge(src, tgt string, weight int, prov ...string) model.GoCallEdge {
+	return model.GoCallEdge{Source: src, Target: tgt, Weight: weight, Provenance: prov}
 }
 
 // ── MergeEdges ────────────────────────────────────────────────────────────────
@@ -26,7 +26,7 @@ func TestMergeEdges_EmptyBoth(t *testing.T) {
 }
 
 func TestMergeEdges_PrimaryOnly(t *testing.T) {
-	primary := []schema.GoCallEdge{edge("a", "b", 1.0, "resolver")}
+	primary := []model.GoCallEdge{edge("a", "b", 1.0, "resolver")}
 	result := semantic_analysis.MergeEdges(primary, nil)
 	if len(result) != 1 {
 		t.Fatalf("got %d edges, want 1", len(result))
@@ -37,7 +37,7 @@ func TestMergeEdges_PrimaryOnly(t *testing.T) {
 }
 
 func TestMergeEdges_SecondaryOnly(t *testing.T) {
-	secondary := []schema.GoCallEdge{edge("x", "y", 2.0, "framework")}
+	secondary := []model.GoCallEdge{edge("x", "y", 2.0, "framework")}
 	result := semantic_analysis.MergeEdges(nil, secondary)
 	if len(result) != 1 {
 		t.Fatalf("got %d edges, want 1", len(result))
@@ -48,8 +48,8 @@ func TestMergeEdges_SecondaryOnly(t *testing.T) {
 }
 
 func TestMergeEdges_DisjointEdges(t *testing.T) {
-	primary := []schema.GoCallEdge{edge("a", "b", 1.0, "resolver")}
-	secondary := []schema.GoCallEdge{edge("c", "d", 1.0, "framework")}
+	primary := []model.GoCallEdge{edge("a", "b", 1.0, "resolver")}
+	secondary := []model.GoCallEdge{edge("c", "d", 1.0, "framework")}
 	result := semantic_analysis.MergeEdges(primary, secondary)
 	if len(result) != 2 {
 		t.Errorf("got %d edges, want 2", len(result))
@@ -57,8 +57,8 @@ func TestMergeEdges_DisjointEdges(t *testing.T) {
 }
 
 func TestMergeEdges_DuplicateAccumulatesWeight(t *testing.T) {
-	primary := []schema.GoCallEdge{edge("a", "b", 3, "resolver")}
-	secondary := []schema.GoCallEdge{edge("a", "b", 5, "framework")}
+	primary := []model.GoCallEdge{edge("a", "b", 3, "resolver")}
+	secondary := []model.GoCallEdge{edge("a", "b", 5, "framework")}
 	result := semantic_analysis.MergeEdges(primary, secondary)
 	if len(result) != 1 {
 		t.Fatalf("duplicate (a→b) should collapse to 1 edge; got %d", len(result))
@@ -69,8 +69,8 @@ func TestMergeEdges_DuplicateAccumulatesWeight(t *testing.T) {
 }
 
 func TestMergeEdges_DuplicateUnionsProvenance(t *testing.T) {
-	primary := []schema.GoCallEdge{edge("a", "b", 1.0, "resolver")}
-	secondary := []schema.GoCallEdge{edge("a", "b", 1.0, "framework")}
+	primary := []model.GoCallEdge{edge("a", "b", 1.0, "resolver")}
+	secondary := []model.GoCallEdge{edge("a", "b", 1.0, "framework")}
 	result := semantic_analysis.MergeEdges(primary, secondary)
 	if len(result) != 1 {
 		t.Fatalf("got %d edges, want 1", len(result))
@@ -85,8 +85,8 @@ func TestMergeEdges_DuplicateUnionsProvenance(t *testing.T) {
 }
 
 func TestMergeEdges_DuplicateProvenanceNotDuplicated(t *testing.T) {
-	primary := []schema.GoCallEdge{edge("a", "b", 1.0, "resolver")}
-	secondary := []schema.GoCallEdge{edge("a", "b", 1.0, "resolver")}
+	primary := []model.GoCallEdge{edge("a", "b", 1.0, "resolver")}
+	secondary := []model.GoCallEdge{edge("a", "b", 1.0, "resolver")}
 	result := semantic_analysis.MergeEdges(primary, secondary)
 	if len(result) != 1 {
 		t.Fatalf("got %d edges, want 1", len(result))
@@ -103,11 +103,11 @@ func TestMergeEdges_DuplicateProvenanceNotDuplicated(t *testing.T) {
 }
 
 func TestMergeEdges_OrderPreserved(t *testing.T) {
-	primary := []schema.GoCallEdge{
+	primary := []model.GoCallEdge{
 		edge("a", "b", 1.0),
 		edge("c", "d", 1.0),
 	}
-	secondary := []schema.GoCallEdge{
+	secondary := []model.GoCallEdge{
 		edge("e", "f", 1.0),
 	}
 	result := semantic_analysis.MergeEdges(primary, secondary)
@@ -124,12 +124,12 @@ func TestMergeEdges_OrderPreserved(t *testing.T) {
 // files) calling one callee are two edges, and so are two VTA edges to the
 // same-signature closures of two files' inits; the same file pair merges.
 func TestMergeEdges_KeepsDeclaringFilesApart(t *testing.T) {
-	at := func(e schema.GoCallEdge, src, dst string) schema.GoCallEdge {
+	at := func(e model.GoCallEdge, src, dst string) model.GoCallEdge {
 		e.SourcePath, e.TargetPath = src, dst
 		return e
 	}
-	primary := []schema.GoCallEdge{at(edge("p.init", "p.setup", 1, "go/types"), "a.go", "")}
-	secondary := []schema.GoCallEdge{
+	primary := []model.GoCallEdge{at(edge("p.init", "p.setup", 1, "go/types"), "a.go", "")}
+	secondary := []model.GoCallEdge{
 		at(edge("p.init", "p.setup", 1, "go/types"), "b.go", ""),
 		at(edge("p.Run", "p.init.closure_1", 1, "vta"), "a.go", "a.go"),
 		at(edge("p.Run", "p.init.closure_1", 1, "vta"), "a.go", "b.go"),
