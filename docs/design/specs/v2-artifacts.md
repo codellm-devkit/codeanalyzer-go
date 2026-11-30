@@ -21,6 +21,10 @@ Anchor: `codeanalyzer-python` already emits this layer (`PyArtifact`, `PyDepende
 `codeanalyzer/schema/py_schema.py`), and `python-sdk/cldk/analysis/commons/artifacts.py`
 rebuilds it from Neo4j, with the neutral labels shared across analyzers.
 
+In Go: `schema.GoArtifact` and `schema.GoDependency` (`internal/schema/schema.go`, the
+analyzer model), emitted as `v2.Artifact` and `v2.Dependency` (`internal/schema/v2/schema.go`);
+there is no config-key type, because `config_keys` is deferred.
+
 ## Problem
 
 The v2 schema and projector declare the neutral repository-artifact layer, but the Go
@@ -38,8 +42,8 @@ Each decision was made with the user, one question per decision, in the order be
 
 ### Artifact scope and fields
 - **Scope: all non-`.go` project files** (user decision, broader than the recommended manifests-only
-  scope). `.go` files are modules, not artifacts. Directories `.git/` and `vendor/` are excluded
-  (implementation default, see Open items).
+  scope). `.go` files are modules, not artifacts. Discovery skips what the Go analysis skips
+  (`utils.IsVendored`: `vendor/`, `testdata/`, `.git`), see Resolution 2.
 - **Artifact fields** (Python `PyArtifact` parity):
   | field | type | notes |
   | --- | --- | --- |
@@ -144,10 +148,21 @@ The open items were resolved with the defaults below. Two are deviations from th
 above, marked **(deviation)**:
 
 1. **`format`**: `gomod` for `go.mod`, `gosum` for `go.sum`, adopted.
-2. **Excluded directories**: `.git/` and `vendor/` are skipped at any depth. The tool's own
-   outputs are also skipped when they sit in the project: `analysis.json` and `graph.cypher`
-   in the `-o` directory, and the `-c` cache subtree. Without this, a run that writes into the
-   project would capture the previous run's output.
+2. **Excluded paths** (revised 2026-11-29 [user], #73, #77, #78):
+   - Discovery uses the Go analysis's rule, `utils.IsVendored`: `vendor/`, `testdata/` and
+     `.git` are skipped at any depth. `.git` is skipped also when it is a file (a git worktree
+     or submodule), so its `gitdir:` host path never reaches the output. `testdata/` is skipped
+     because the Go toolchain ignores it; Python and TypeScript keep their test folders.
+   - The tool's own outputs, as in Python: the `-o` and `-c` directories are skipped whole when
+     they are inside the project. A directory that holds the project root (for example `-o .`)
+     is not skipped whole, because that would empty the inventory; only `analysis.json` and
+     `graph.cypher` in it are skipped. With `--emit neo4j` and no `-o`, the `graph.cypher` in
+     the current directory is skipped. Without this, a run that writes into the project would
+     capture the previous run's output.
+   - A symlinked file is followed when its target is a regular file inside the project and
+     not in a skipped path. It is recorded under the link's path, so a symlinked `go.mod` is
+     the artifact its dependencies name. A symlink to a directory, or to anything outside the
+     project, is skipped, so discovery never reads a file outside the project.
 3. **Unrecorded imports**: an import matching no `go.mod` requirement is not recorded.
 4. **Locked version (deviation)**: a requirement is locked only when go.sum has **both** the
    `h1:` and the `/go.mod` line for the exact required version. A version with only one line

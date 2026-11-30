@@ -876,3 +876,38 @@ func TestRootCmd_ArtifactTextOnByDefault(t *testing.T) {
 		}
 	}
 }
+
+// TestRootCmd_EmitNeo4jTwiceInProjectIsStable (#77): --emit neo4j with no -o
+// writes graph.cypher to the current directory. Run from the project root, the
+// second run must not capture the first run's graph.cypher as an artifact, so
+// both runs write the same snapshot.
+func TestRootCmd_EmitNeo4jTwiceInProjectIsStable(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"go.mod":      "module example.com/twice\n\ngo 1.25.0\n",
+		"main.go":     "package main\n\nfunc main() {}\n",
+		"config.yaml": "port: 8080\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+	var snapshots []string
+	for range 2 {
+		if _, _, err := runCmd("--input", ".", "--emit", "neo4j", "--cache-dir", t.TempDir()); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, "graph.cypher"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshots = append(snapshots, string(data))
+	}
+	if strings.Contains(snapshots[1], "artifact/graph.cypher") {
+		t.Error("the second run captured the first run's graph.cypher as an artifact")
+	}
+	if snapshots[0] != snapshots[1] {
+		t.Error("two runs on an unchanged project wrote different snapshots")
+	}
+}

@@ -33,13 +33,15 @@ type Options struct {
 	CaptureText bool
 	// OutputDir and CacheDir are the tool's own output locations. When either lies
 	// inside the project, its files are not artifacts: a run that writes analysis.json
-	// into the project must not capture the previous run's output.
+	// into the project must not capture the previous run's output. Each is skipped
+	// whole, unless it holds the project root (that would empty the inventory); then
+	// only the output files in OutputDir are skipped.
 	OutputDir string
 	CacheDir  string
+	// GraphFile is the graph.cypher that --emit neo4j writes when no OutputDir is
+	// set (in the current directory). It is skipped too.
+	GraphFile string
 }
-
-// skipDirNames are directories never walked: VCS metadata and vendored third-party code.
-var skipDirNames = map[string]bool{".git": true, "vendor": true}
 
 // outputFileNames are the files this tool writes into OutputDir.
 var outputFileNames = map[string]bool{"analysis.json": true, "graph.cypher": true}
@@ -47,11 +49,16 @@ var outputFileNames = map[string]bool{"analysis.json": true, "graph.cypher": tru
 // Discover returns every non-.go regular file under root as an artifact, keyed by
 // its repo-relative POSIX path. Files are visited in lexical order.
 //
+// It skips what the Go analysis skips (utils.IsVendored: vendor, testdata and
+// .git, also when .git is a file), and this tool's own outputs (Options).
+//
 // The root, OutputDir and CacheDir are resolved through symlinks before the walk.
 // filepath.WalkDir does not follow a symlink at the root, so a project reached
-// through one would otherwise yield no artifacts at all. Symlinks found inside the
-// tree are still not followed (they are skipped, as before), so discovery never
-// leaves the project root.
+// through one would otherwise yield no artifacts at all. A symlinked file inside
+// the tree is followed when its target is a file inside the project, and is
+// recorded under the link's path (a symlinked go.mod, #73). Any other symlink,
+// including one to a directory, is skipped, so discovery never leaves the
+// project root.
 func Discover(root string, opts Options) (map[string]schema.GoArtifact, error) {
 	absRoot, err := resolveDir(root)
 	if err != nil {
@@ -64,6 +71,21 @@ func Discover(root string, opts Options) (map[string]schema.GoArtifact, error) {
 	cacheDir, err := optionalDir(opts.CacheDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolving cache directory: %w", err)
+	}
+	graphFile, err := optionalFile(opts.GraphFile)
+	if err != nil {
+		return nil, fmt.Errorf("resolving graph file: %w", err)
+	}
+	skipDirs := map[string]bool{}
+	for _, d := range []string{outDir, cacheDir} {
+		if d == "" {
+			continue
+		}
+		if utils.IsWithin(d, absRoot) {
+			utils.Warn("repository: not skipping %s: it holds the project; only this tool's output files in it are skipped", d)
+			continue
+		}
+		skipDirs[d] = true
 	}
 	out := map[string]schema.GoArtifact{}
 	err = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, werr error) error {
@@ -82,19 +104,34 @@ func Discover(root string, opts Options) (map[string]schema.GoArtifact, error) {
 			utils.Warn("repository: skipping %s: %v", rel, werr)
 			return nil
 		}
-		if d.IsDir() {
-			if p != absRoot && (skipDirNames[d.Name()] || (cacheDir != "" && p == cacheDir)) {
+		if p != absRoot && utils.IsVendored(rel) {
+			if d.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() || strings.HasSuffix(d.Name(), ".go") {
+		if d.IsDir() {
+			if skipDirs[p] {
+				return filepath.SkipDir
+			}
 			return nil
 		}
-		if outDir != "" && filepath.Dir(p) == outDir && outputFileNames[d.Name()] {
+		if strings.HasSuffix(d.Name(), ".go") || p == graphFile ||
+			(outDir != "" && filepath.Dir(p) == outDir && outputFileNames[d.Name()]) {
 			return nil
 		}
-		info, err := d.Info()
+		var info fs.FileInfo
+		switch {
+		case d.Type().IsRegular():
+			info, err = d.Info()
+		case d.Type()&fs.ModeSymlink != 0:
+			info, err = followSymlink(absRoot, p)
+			if info == nil && err == nil {
+				return nil
+			}
+		default:
+			return nil
+		}
 		if err != nil {
 			utils.Warn("repository: skipping %s: %v", rel, err)
 			return nil
@@ -113,6 +150,48 @@ func Discover(root string, opts Options) (map[string]schema.GoArtifact, error) {
 		return nil, fmt.Errorf("artifact discovery: %w", err)
 	}
 	return out, nil
+}
+
+// followSymlink returns the stat of the file a symlink at p points to, when
+// that is a regular file inside root that discovery would not skip. Otherwise
+// it returns nil: a link to a directory silently (directories are never
+// followed), a link that leaves the project or ends in a skipped path with a
+// warning, so no file outside the project, or under .git, is ever read.
+func followSymlink(root, p string) (fs.FileInfo, error) {
+	target, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, nil
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("symlink to a non-regular file")
+	}
+	if !utils.IsWithin(root, target) {
+		return nil, fmt.Errorf("symlink to outside the project")
+	}
+	if utils.IsVendored(utils.RelativePath(root, target)) {
+		return nil, fmt.Errorf("symlink to a skipped path")
+	}
+	return info, nil
+}
+
+// optionalFile resolves an optional file setting; "" means unset. The file need
+// not exist yet.
+func optionalFile(p string) (string, error) {
+	if p == "" {
+		return "", nil
+	}
+	dir, err := resolveDir(filepath.Dir(p))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, filepath.Base(p)), nil
 }
 
 // optionalDir resolves an optional directory setting; "" means unset.
