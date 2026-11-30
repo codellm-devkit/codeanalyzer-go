@@ -137,6 +137,9 @@ func runCango(t *testing.T, ctx context.Context, nw *testcontainers.DockerNetwor
 	logs := containerLogs(t, ctx, c)
 	v := Decide(app, st.ExitCode, st.OOMKilled, logs, limit)
 	t.Log(v.Line)
+	for _, l := range MemoryLines(logs) {
+		t.Log(l)
+	}
 	if v.Failed {
 		t.Errorf("cango failed. Last log lines:\n%s", Tail(logs, 40))
 	}

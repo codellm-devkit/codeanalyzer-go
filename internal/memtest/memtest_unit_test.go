@@ -141,3 +141,16 @@ func TestDecide(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryLines(t *testing.T) {
+	logs := "[codeanalyzer-go] Go memory limit 13.60 GiB (85% of the container's memory limit)\n" +
+		"[codeanalyzer-go] L4: VTA over 10 functions\n" +
+		"[codeanalyzer-go] memory after analysis: live heap 5.00 GiB, from the OS 9.00 GiB\n" +
+		"MEMTEST_PEAK=123\n"
+	got := strings.Join(MemoryLines(logs), "|")
+	want := "[codeanalyzer-go] Go memory limit 13.60 GiB (85% of the container's memory limit)|" +
+		"[codeanalyzer-go] memory after analysis: live heap 5.00 GiB, from the OS 9.00 GiB"
+	if got != want {
+		t.Errorf("MemoryLines = %q, want %q", got, want)
+	}
+}
