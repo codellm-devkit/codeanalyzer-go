@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 
@@ -137,6 +138,12 @@ via CLDK(language="go").analysis(project_path=...).`,
 				return fmt.Errorf("unsupported output format %q; supported: json", format)
 			}
 			utils.SetVerbosity(verbosity)
+			// In a container, let the GC collect harder near the container's
+			// limit instead of letting garbage push the process over it (#62).
+			if limit, ok := utils.SystemCgroupMemoryLimit(); ok {
+				debug.SetMemoryLimit(limit)
+				utils.Info("Go memory limit %s (85%% of the container's memory limit)", utils.FormatBytes(uint64(limit)))
+			}
 
 			if cacheDir == "" {
 				home, _ := os.UserHomeDir()
@@ -191,6 +198,7 @@ via CLDK(language="go").analysis(project_path=...).`,
 			if err != nil {
 				return err
 			}
+			utils.LogMemory("analysis")
 
 			// Neo4j projection: stream the canonical v2 payload (the SAME modules
 			// the JSON path emits) one module at a time into the projection, so
@@ -218,9 +226,12 @@ via CLDK(language="go").analysis(project_path=...).`,
 			// writer so tests can capture it via cmd.SetOut. Both paths render
 			// through core so the schema selection stays in one place.
 			if outputDir == "" {
-				return core.StreamJSON(cmd.OutOrStdout(), app, analyzer.L3(), analyzer.L4(), opts)
+				err = core.StreamJSON(cmd.OutOrStdout(), app, analyzer.L3(), analyzer.L4(), opts)
+			} else {
+				err = core.WriteOutput(app, analyzer.L3(), analyzer.L4(), opts)
 			}
-			return core.WriteOutput(app, analyzer.L3(), analyzer.L4(), opts)
+			utils.LogMemory("JSON output")
+			return err
 		},
 	}
 

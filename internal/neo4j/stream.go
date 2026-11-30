@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
 // stager consumes the projection in push order (spec §5.3): every node stage
@@ -115,6 +116,7 @@ func streamGraph(src Source, st stager) (nodes, edges int, err error) {
 		return
 	}
 	nodes += len(lateRows)
+	utils.LogMemory("Neo4j pass 1")
 
 	// Step 4, pass 2: edges. GO_EMBEDS / GO_SATISFIES resolve against every
 	// :GoSymbol id: the declared ids and the late ghosts.
@@ -151,6 +153,7 @@ func streamGraph(src Source, st stager) (nodes, edges int, err error) {
 	}
 	// Step 5.
 	err = st.end()
+	utils.LogMemory("Neo4j pass 2")
 	return
 }
 
