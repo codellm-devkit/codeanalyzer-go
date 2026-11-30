@@ -61,6 +61,18 @@ func Tail(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
+// MemoryLines returns cango's memory log lines from logs: the Go memory limit
+// and the memory after each stage (-v), in order.
+func MemoryLines(logs string) []string {
+	var out []string
+	for _, l := range strings.Split(logs, "\n") {
+		if strings.Contains(l, "memory after ") || strings.Contains(l, "Go memory limit ") {
+			out = append(out, strings.TrimSpace(l))
+		}
+	}
+	return out
+}
+
 // AppName turns an app directory's base name into the cango --app-name value.
 // Bytes outside [A-Za-z0-9._-] become '-', so the name is valid for v2.ResolveIdentity
 // (no slash, no control character, valid UTF-8) and needs no escaping in the can:// id.

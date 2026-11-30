@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 
 	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 
@@ -86,6 +87,10 @@ const boltBatchSize = 5000
 // exceed the server's transaction memory. A row larger than the limit is sent
 // alone.
 const boltBatchBytes = 16 << 20
+
+// deleteBatchSize is the most nodes one transaction of a batched DETACH DELETE
+// removes (#61). A node's relationships go in the same transaction.
+const deleteBatchSize = 5000
 
 // WriteBolt pushes ready rows into the live DB per BoltConfig. appID scopes
 // every destructive statement; it must be the application root id. Tests and
@@ -321,15 +326,11 @@ func (w *boltWriter) edges(edges []EdgeRow) error {
 	return w.bufferEdges(edges)
 }
 
-// end flushes the edges and, on a full --eager run, prunes vanished modules.
-func (w *boltWriter) end(moduleIDs []string) error {
-	if err := w.flushEdges(); err != nil {
-		return err
-	}
-	if w.cfg.Eager && w.cfg.FullRun && w.scoped {
-		return w.pruneVanishedModules(moduleIDs)
-	}
-	return nil
+// end flushes the edges. A full --eager run has nothing left to prune: begin
+// deleted every Go node of the app, and this run wrote back only the present
+// modules.
+func (w *boltWriter) end() error {
+	return w.flushEdges()
 }
 
 // ─── DDL + version gate ───────────────────────────────────────────────────────
@@ -433,12 +434,10 @@ func (w *boltWriter) eagerPurge(root string) error {
 
 // purgeModule deletes the edges and declarations a module owned, scoped to its
 // id prefix, so a re-analyzed module's stale facts are removed before re-upsert.
+// It is batched, so it runs as an implicit transaction.
 func (w *boltWriter) purgeModule(moduleID string) error {
 	q, params := purgeModuleQuery(moduleID)
-	return w.write(func(tx neo4j.ManagedTransaction) error {
-		_, err := tx.Run(w.ctx, q, params)
-		return err
-	})
+	return w.autoCommit(q, params)
 }
 
 // eagerPurgeQuery / purgeModuleQuery are pure so the destructive-scope gate can
@@ -449,7 +448,7 @@ func eagerPurgeQuery(root string) (string, map[string]any) {
 	// :Artifact is shared with the sibling analyzers, so it is reconciled
 	// (reconcileArtifacts), never deleted wholesale here.
 	return "MATCH (n:GoCanNode) WHERE (n.id STARTS WITH $p OR n.id = $root) AND NOT n:" + LabelArtifact + " " +
-			"CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF 5000 ROWS",
+			"CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF " + strconv.Itoa(deleteBatchSize) + " ROWS",
 		map[string]any{"p": descendantPrefix(root), "root": root}
 }
 
@@ -504,23 +503,12 @@ func (w *boltWriter) reconcileArtifacts(nodes []NodeRow) error {
 	return w.autoCommit(q, p)
 }
 
+// purgeModuleQuery is batched like eagerPurgeQuery: a large module in one
+// transaction can exceed the server's transaction memory limit (#61).
 func purgeModuleQuery(moduleID string) (string, map[string]any) {
-	return "MATCH (n:GoCanNode) WHERE n.id = $m OR n.id STARTS WITH $p DETACH DELETE n",
+	return "MATCH (n:GoCanNode) WHERE n.id = $m OR n.id STARTS WITH $p " +
+			"CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF " + strconv.Itoa(deleteBatchSize) + " ROWS",
 		map[string]any{"m": moduleID, "p": descendantPrefix(moduleID)}
-}
-
-// pruneVanishedModules removes modules under the app prefix that this run no
-// longer emits (their source file vanished). Full + eager only.
-func (w *boltWriter) pruneVanishedModules(present []string) error {
-	root, _ := applicationPrefix(w.appID)
-	desc := descendantPrefix(root)
-	return w.write(func(tx neo4j.ManagedTransaction) error {
-		_, err := tx.Run(w.ctx,
-			"MATCH (m:GoModule) WHERE m.id STARTS WITH $p AND NOT m.id IN $present "+
-				"MATCH (n:GoCanNode) WHERE n.id = m.id OR n.id STARTS WITH m.id + '/' DETACH DELETE n",
-			map[string]any{"p": desc, "present": present})
-		return err
-	})
 }
 
 // ─── diff ─────────────────────────────────────────────────────────────────────

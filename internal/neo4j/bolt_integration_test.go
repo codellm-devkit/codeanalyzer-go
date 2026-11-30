@@ -18,6 +18,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -302,4 +304,38 @@ func TestIntegration_CleanLazyPushClearsDegradedJSON(t *testing.T) {
 	if v := read(); v != nil {
 		t.Errorf("clean lazy push left degraded_json = %v", v)
 	}
+}
+
+// An eager full push leaves no module the run no longer has: begin deletes the
+// app's Go nodes, and the push writes back only the present modules (#61).
+func TestIntegration_EagerFullPushRemovesVanishedModule(t *testing.T) {
+	ctx := context.Background()
+	cfg := itConfig(t)
+	cfg.Eager, cfg.FullRun = true, true
+
+	a := buildMultipackageL2(t)
+	if err := WriteBolt(ctx, Project(a), a.Application.ID, cfg); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	gone := firstModuleFile(a)
+	id := a.Application.SymbolTable[gone].ID
+	under := "MATCH (n:GoCanNode) WHERE n.id = $m OR n.id STARTS WITH $p RETURN count(n)"
+	p := map[string]any{"m": id, "p": id + "/"}
+	if got := countIT(t, ctx, cfg, under, p); got == 0 {
+		t.Fatalf("seed wrote no node under %s", id)
+	}
+
+	// The run no longer has the file, so it has none of its calls either.
+	b := buildMultipackageL2(t)
+	delete(b.Application.SymbolTable, gone)
+	b.Application.CallGraph = slices.DeleteFunc(b.Application.CallGraph, func(e v2.Edge) bool {
+		return strings.HasPrefix(e.Src, id+"/") || strings.HasPrefix(e.Dst, id+"/")
+	})
+	if err := WriteBolt(ctx, Project(b), b.Application.ID, cfg); err != nil {
+		t.Fatalf("push without %s: %v", gone, err)
+	}
+	if got := countIT(t, ctx, cfg, under, p); got != 0 {
+		t.Errorf("%d nodes under the vanished module %s, want 0", got, id)
+	}
+	t.Cleanup(func() { _ = WriteBolt(ctx, Project(buildMultipackageL2(t)), a.Application.ID, cfg) })
 }

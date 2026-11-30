@@ -58,6 +58,14 @@ func TestDestructiveQueries_AreScopedAndAnchored(t *testing.T) {
 	if pp["p"] != "can://app/app/go/x.go/" || pp["m"] != "can://app/app/go/x.go" {
 		t.Errorf("purgeModule params not the module prefix+id: %v", pp)
 	}
+
+	// Both run in batches: one transaction over a large app or module can
+	// exceed the server's transaction memory limit (#61).
+	for name, q := range map[string]string{"eagerPurge": eq, "purgeModule": pq} {
+		if !strings.Contains(q, "IN TRANSACTIONS OF 5000 ROWS") {
+			t.Errorf("%s: not batched: %q", name, q)
+		}
+	}
 }
 
 func assertScoped(t *testing.T, name, q string, params map[string]any) {
