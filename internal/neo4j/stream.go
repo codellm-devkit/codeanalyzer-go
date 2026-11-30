@@ -21,7 +21,7 @@ type stager interface {
 	owned(id string, nodes []NodeRow) error  // step 2: more rows of a module already staged
 	late(nodes []NodeRow) error              // step 3: ghosts, stand-ins, application row
 	edges(edges []EdgeRow) error             // step 4: called many times
-	end(moduleIDs []string) error            // step 5: flush, prune
+	end() error                              // step 5: flush
 }
 
 // streamGraph projects src into st in two module walks. Pass 1 sends the node
@@ -150,11 +150,7 @@ func streamGraph(src Source, st stager) (nodes, edges int, err error) {
 		return
 	}
 	// Step 5.
-	moduleIDs := make([]string, len(keys))
-	for i, k := range keys {
-		moduleIDs[i] = v2.ModuleID(env.Application.ID, k)
-	}
-	err = st.end(moduleIDs)
+	err = st.end()
 	return
 }
 
@@ -220,8 +216,7 @@ func replayRows(rows GraphRows, st stager) (nodes, edges int, err error) {
 		return
 	}
 	nodes += len(shared)
-	ids := sortedModuleKeys(byModule)
-	for _, id := range ids {
+	for _, id := range sortedModuleKeys(byModule) {
 		if err = st.module(id, byModule[id]); err != nil {
 			return
 		}
@@ -235,7 +230,7 @@ func replayRows(rows GraphRows, st stager) (nodes, edges int, err error) {
 		return
 	}
 	edges = len(rows.Edges)
-	err = st.end(ids)
+	err = st.end()
 	return
 }
 

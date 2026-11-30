@@ -116,7 +116,7 @@ At the end of each phase it flushes every buffer.
 | 2 | Pass 1, for each module in order: read its stored `content_hash`. If the module changed or a full upsert is forced, purge it (`--eager` only) and push its L1–L3 nodes. Always push its L4 vertex nodes, after its purge. | A module purge deletes only ids under that module prefix. So "purge m, then upsert m's L4 vertices" keeps D5 for each module. |
 | 3 | Push the ghost nodes, the stand-in vertex nodes, and the application node with `degraded_json`. | The degraded list is complete only after pass 1. |
 | 4 | Pass 2, for each module: push every edge. Then push `GO_CALLS`, the stand-in `GO_HAS_BODY_NODE` edges, `GO_PARAM_IN` and `GO_PARAM_OUT`. | Every node is in the DB before the first edge, so no edge `MATCH` fails. |
-| 5 | `pruneVanishedModules` (full + eager only), with the module ids from the symbol table keys. | Same as today. |
+| 5 | Flush the edges. A full eager push prunes nothing here: step 0 deleted every Go node of the app, and the push wrote back only the present modules (#61 removed `pruneVanishedModules`). | Nothing is left to delete. |
 
 Step 2 stages each node row with the module that owns it (`NodeRow.Module`), not with the module that is projected.
 These are different for a cross-file method: it nests under its receiver's type, but its declaring file owns it and its id has that file's prefix.
@@ -229,7 +229,7 @@ The rejected option S2 kept the snapshot on `Project`. With S2, large apps still
 - The writer pushes the application node after pass 1, because `degraded_json` needs the full module walk.
 - The client does not remove duplicate edge rows across modules. `MERGE` makes them no-ops.
 - The emitter source cache keeps every file's source text for the whole run, as it does today. On nats-server this is small.
-- `pruneVanishedModules` and `purgeModuleQuery` stay unbatched. A follow-up issue can batch them.
+- `pruneVanishedModules` and `purgeModuleQuery` stay unbatched. A follow-up issue can batch them. (#61 batched `purgeModuleQuery` and removed `pruneVanishedModules`, which deleted nothing after the whole-app purge.)
 - The Neo4j container uses the official image with environment settings. A separate Neo4j Dockerfile adds nothing.
 - The two containers together need 28 GB. The local Docker VM has 33.6 GB.
 - The harness reads the peak from `memory.peak` inside the `cango` container, after `cango` exits. A wrapper shell command prints it.

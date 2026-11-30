@@ -17,7 +17,6 @@ type collectStager struct {
 	nodes    []NodeRow
 	edgeRows []EdgeRow
 	mods     []string
-	endIDs   []string
 }
 
 func (c *collectStager) begin(app NodeRow) error {
@@ -57,9 +56,8 @@ func (c *collectStager) edges(e []EdgeRow) error {
 	return nil
 }
 
-func (c *collectStager) end(ids []string) error {
+func (c *collectStager) end() error {
 	c.stages = append(c.stages, "end")
-	c.endIDs = ids
 	return nil
 }
 
@@ -230,9 +228,6 @@ func TestStream_StageOrder(t *testing.T) {
 	if !slices.IsSorted(c.mods) || len(c.mods) != len(a.Application.SymbolTable) {
 		t.Errorf("modules %v", c.mods)
 	}
-	if !slices.Equal(c.endIDs, c.mods) {
-		t.Errorf("end ids %v, module ids %v", c.endIDs, c.mods)
-	}
 	for _, n := range c.nodes[1:] { // c.nodes[0] is the begin row
 		if n.Labels[0] == LabelApplication {
 			if _, ok := n.Props["degraded_json"]; ok != (len(a.Degraded) > 0) {
@@ -281,8 +276,8 @@ func TestReplayRows_SplitsAReadyGraphRows(t *testing.T) {
 	if s := strings.Join(c.stages, ","); !regexp.MustCompile(`^begin,shared,(module,)+late,edges,end$`).MatchString(s) {
 		t.Errorf("stages %s", s)
 	}
-	if c.nodes[0].Labels[0] != LabelApplication || !slices.IsSorted(c.mods) || !slices.Equal(c.endIDs, c.mods) {
-		t.Errorf("begin row %v, modules %v, end ids %v", c.nodes[0].Labels, c.mods, c.endIDs)
+	if c.nodes[0].Labels[0] != LabelApplication || !slices.IsSorted(c.mods) {
+		t.Errorf("begin row %v, modules %v", c.nodes[0].Labels, c.mods)
 	}
 	if d := diffRows(rows, mergeRows(c.nodes, c.edgeRows)); d != "" {
 		t.Errorf("replayed rows differ:\n%s", d)

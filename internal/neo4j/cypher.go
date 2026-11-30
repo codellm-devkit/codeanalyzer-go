@@ -303,7 +303,7 @@ func (c *cypherWriter) edges(edges []EdgeRow) error {
 }
 
 // end flushes the edge groups in key order and closes the last section.
-func (c *cypherWriter) end([]string) error {
+func (c *cypherWriter) end() error {
 	for _, gk := range sortedEdgeKeys(c.edgeBuf) {
 		if g := c.edgeBuf[gk]; len(g) > 0 {
 			writeEdgeChunk(c.w, g)
