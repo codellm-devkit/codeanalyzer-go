@@ -69,7 +69,7 @@ The binary is fully self-contained: a single static executable with no runtime d
   dependencies for SDK users.
 - **CLDK canonical schema** — output is spine-compatible with the Java/Python/TypeScript analyzers,
   loadable directly by the Python SDK.
-- **Neo4j projection** — the same v2 envelope projected into a property graph (`--emit neo4j`),
+- **Neo4j projection** — the same envelope projected into a property graph (`--emit neo4j`),
   either as a replayable `graph.cypher` snapshot or pushed live over Bolt, keyed on the identical
   `can://` ids so JSON and graph join on one string.
 
@@ -248,7 +248,7 @@ cango -i /path/to/go/app -a 2 -o /path/to/output/
 # → writes /path/to/output/analysis.json
 ```
 
-> **Schema.** `cango` emits the **canonical CLDK v2** tree (the shape the Python SDK's v2
+> **Schema.** `cango` emits the **canonical CLDK** tree (the shape the Python SDK's
 > loader and the sections below describe). Omit `-o` to stream the JSON to stdout instead
 > of writing a file.
 
@@ -354,10 +354,10 @@ subset of `-a 4` output, and `-j 1` and `-j N` output are byte-identical.
 
 ## Output schema
 
-`cango` emits the **canonical CLDK v2** shape — the shape the v2 Python SDK loader consumes
+`cango` emits the **canonical CLDK** shape — the shape the Python SDK loader consumes
 and the [step-by-step section above](#generating-analysisjson-for-a-go-app) produces.
 
-### Canonical v2 shape
+### Canonical shape
 
 The document is a manifest envelope wrapping one `application` containment tree. Every
 node carries a `can://<namespace>/<app>/…` `id`, a `kind`, and a `span`:
@@ -431,7 +431,7 @@ node carries a `can://<namespace>/<app>/…` `id`, a `kind`, and a `span`:
 }
 ```
 
-Key v2 schema properties:
+Key schema properties:
 - **Envelope** — `schema_version` (`"2.0.0"`), `language` (`"go"`), `max_level` (1–4),
   `k_limit` (L3+: the `--graph-field-depth` value), `degraded[]` (L4, only when something
   degraded) and `analyzer{name,version}` wrap a single `application` node.
@@ -440,8 +440,8 @@ Key v2 schema properties:
 - **`id`** — every node carries a durable `can://<namespace>/<app>/go/<file>/<type>/<signature>` id;
   `<app>` is the `--app-name` anchor. A body node is keyed by `line:col` in its callable's `body`
   map and carries `id` = `<callable-id>@<key>` at every level, from `-a 1` on.
-- **`kind`** — `module` · `type` kinds `struct | interface | alias | defined` (collapses v1's
-  `is_interface`) · `callable` kinds `function | method | lambda` · body `call`.
+- **`kind`** — `module` · `type` kinds `struct | interface | alias | defined` ·
+  `callable` kinds `function | method | lambda` · body `call`.
 - **`base_types: []`** (type, optional) — embedded type ids (struct/interface embedding — the
   explicit spine), as opposed to interfaces the type is *computed* to satisfy.
 - **`span`** — `{start:[line,col], end:[line,col], bytes:[from,to]}`; `bytes` are **UTF-8 byte
@@ -468,7 +468,7 @@ Key v2 schema properties:
   (`<callable-id>@<key>`).
   A call nested in a statement carries `parent`, the statement's key. The callable gains
   `cfg[] {src, dst, kind}`, `cdg[] {src, dst}` and `ddg[] {src, dst, var, prov}`, whose
-  endpoints are `body` keys. See `docs/design/specs/v2-schema-structure.md`.
+  endpoints are `body` keys. See `docs/design/specs/schema-structure.md`.
 - **L4 (`-a 4`)** — `body` gains span-less vertices `@formal_in:<i>`, `@formal_out[:<i>]`,
   `<call-key>/actual_in:<i>`, `<call-key>/actual_out[:<i>]`, each with `of` (the bound name:
   a parameter or receiver name, `_<i>`, `_recv`, `<return>`, `<return>:<i>`,
@@ -481,7 +481,7 @@ Key v2 schema properties:
 
 ## Neo4j projection (`--emit neo4j`)
 
-`--emit neo4j` projects the **same v2 envelope** into a Neo4j property graph. It is a *second
+`--emit neo4j` projects the **same envelope** into a Neo4j property graph. It is a *second
 projection of the identical analysis* — JSON nodes and graph nodes carry the same `can://<namespace>/<app>/…`
 ids, so the two join on one string and are never recomposed. The graph vocabulary is `Go`-prefixed
 labels (`:GoModule`, `:GoType`, `:GoCallable`, `:GoField`, `:GoBodyNode`, `:GoExternal`, plus the
@@ -533,7 +533,7 @@ What a re-emit replaces depends on the path:
 > — symbol table, call graph, every callable's body nodes with `GO_CFG_NEXT` / `GO_CDG` /
 > `GO_DDG`, and the SDG: vertex `:GoBodyNode`s with `var`, `GO_PARAM_IN` / `GO_PARAM_OUT {var}`,
 > `GO_SUMMARY`, stand-in vertices under their `:GoExternal`, and `degraded_json` on
-> `:GoApplication`) and canonical schema v2. Do **not** pass `-a`/`--analysis-level`
+> `:GoApplication`) and the canonical schema. Do **not** pass `-a`/`--analysis-level`
 > with it — an explicit level is a flag error (`--analysis-level does not apply to --emit neo4j`),
 > because there is no shallower graph to ask for.
 

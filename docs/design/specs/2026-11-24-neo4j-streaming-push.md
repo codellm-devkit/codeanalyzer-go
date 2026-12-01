@@ -16,8 +16,8 @@ This design bounds the client memory of the projection and the push.
 | Stage | Live heap | Note |
 |---|---|---|
 | After `Analyze` | 10.9 GB | analysis results (SSA, L3, L4) |
-| After `v2emit.Emit`, analyzer kept | 34.1 GB | the full `v2` tree adds 23 GB |
-| After `v2emit.Emit`, analyzer released | 24.5 GB | the tree alone is 13.6 GB |
+| After `emit.Emit`, analyzer kept | 34.1 GB | the full `v2` tree adds 23 GB |
+| After `emit.Emit`, analyzer released | 24.5 GB | the tree alone is 13.6 GB |
 | During `Project` | more than 69 GB (RAM) | `GraphRows` copy, heavy swap, stopped after 30 min |
 
 Largest parts of the `v2` tree:
@@ -62,18 +62,18 @@ Anti-goals (a failure even if memory goes down):
 
 ## 5. Design
 
-### 5.1 Emitter: a re-iterable module stream (`internal/syntactic_analysis/v2emit`)
+### 5.1 Emitter: a re-iterable module stream (`internal/syntactic_analysis/emit`)
 
-Add an exported stream type next to `EmitTo`, for example `v2emit.Open(...) *Stream`.
+Add an exported stream type next to `EmitTo`, for example `emit.Open(...) *Stream`.
 It takes the same arguments as `Emit` and exposes:
 
-- `Envelope() *v2.Analysis`: the manifest, call graph, external symbols, artifacts and dependencies.
+- `Envelope() *schema.Analysis`: the manifest, call graph, external symbols, artifacts and dependencies.
   Its `SymbolTable`, `ParamIn`, `ParamOut` and `Degraded` fields are empty.
-- `Modules() iter.Seq2[string, v2.Module]`: each module in `sortedFileKeys` order.
+- `Modules() iter.Seq2[string, schema.Module]`: each module in `sortedFileKeys` order.
   Each call emits the modules again. A module is garbage after its loop step.
-- `ParamIn()`, `ParamOut() iter.Seq[v2.ParamEdge]`: the same streams `EmitTo` writes.
+- `ParamIn()`, `ParamOut() iter.Seq[schema.ParamEdge]`: the same streams `EmitTo` writes.
   They are valid only after one full `Modules()` walk, because that walk fills the `l4Overlay` id map.
-- `Degraded() []v2.Degraded`: valid only after one full `Modules()` walk.
+- `Degraded() []schema.Degraded`: valid only after one full `Modules()` walk.
 
 The second walk must not print the `l4Overlay.apply` warnings again.
 `EmitTo` and `Emit` must keep their exact output (the JSON golden and parity tests prove this).
@@ -98,7 +98,7 @@ It does not hold body-node ids, so it stays small.
 Within one module, a `RowBuilder` still removes duplicate nodes and duplicate edge facts.
 Across modules, the DB `MERGE` makes a duplicate edge row a no-op.
 
-`Project(a *v2.Analysis) GraphRows` stays.
+`Project(a *schema.Analysis) GraphRows` stays.
 It drives the same per-module code over an in-memory tree and collects every row.
 The unit tests and the parity gate (§6) use it as the reference.
 
@@ -135,7 +135,7 @@ The push message reports the number of node rows and edge rows sent.
 ### 5.4 CLI (`cmd/codeanalyzer/main.go`)
 
 The neo4j branch opens the stream and passes it to the new entry point.
-It no longer calls `v2emit.Emit`. The analysis results stay live, because both passes read them.
+It no longer calls `emit.Emit`. The analysis results stay live, because both passes read them.
 
 ## 6. Verification
 
@@ -143,7 +143,7 @@ It no longer calls `v2emit.Emit`. The analysis results stay live, because both p
   The test collects the streamed rows through a fake sink. It sorts them, removes duplicates, and compares them with the reference rows.
 - **Order test (fake DB):** no edge statement runs before the last node statement.
   For each module, its purge runs before its nodes and its L4 vertices.
-- **Existing tests:** every test in `bolt_session_test.go`, `project_test.go` and the v2emit golden tests passes without change.
+- **Existing tests:** every test in `bolt_session_test.go`, `project_test.go` and the emit golden tests passes without change.
   The exception is a test that checks the internal call order which this design changes on purpose.
 - **Live checks:** run the nats-server push against the `cango-neo4j` container.
   Record the peak RSS and the wall time.

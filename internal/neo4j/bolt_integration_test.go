@@ -24,7 +24,7 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 func itConfig(t *testing.T) BoltConfig {
@@ -232,7 +232,7 @@ func TestIntegration_LazyL4PushOverLowerLevelGraph(t *testing.T) {
 	wantN, wantE := countSubgraph(t, ctx, cfg, id)
 	want := l4Counts(t, ctx, cfg, id)
 
-	for _, seed := range []*v2.Analysis{buildDataflowAt(t, 2), buildDataflowL3(t)} {
+	for _, seed := range []*schema.Analysis{buildDataflowAt(t, 2), buildDataflowL3(t)} {
 		if seed.Application.ID != id {
 			t.Fatalf("app ids differ: %s, %s", seed.Application.ID, id)
 		}
@@ -328,7 +328,7 @@ func TestIntegration_EagerFullPushRemovesVanishedModule(t *testing.T) {
 	// The run no longer has the file, so it has none of its calls either.
 	b := buildMultipackageL2(t)
 	delete(b.Application.SymbolTable, gone)
-	b.Application.CallGraph = slices.DeleteFunc(b.Application.CallGraph, func(e v2.Edge) bool {
+	b.Application.CallGraph = slices.DeleteFunc(b.Application.CallGraph, func(e schema.Edge) bool {
 		return strings.HasPrefix(e.Src, id+"/") || strings.HasPrefix(e.Dst, id+"/")
 	})
 	if err := WriteBolt(ctx, Project(b), b.Application.ID, cfg); err != nil {

@@ -9,8 +9,8 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/core"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // repeatedFuncProject declares two func init() and two func _() in one file,
@@ -50,11 +50,11 @@ func TestRepeatedFunc_ClosuresAndL3AreTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity, err := v2.ResolveIdentity("rep", nil)
+	identity, err := schema.ResolveIdentity("rep", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := json.Marshal(v2emit.Emit(app, identity, dir, int(opts.Level), "test", core.KLimit(opts), an.L3(), an.L4()))
+	out, err := json.Marshal(emit.Emit(app, identity, dir, int(opts.Level), "test", core.KLimit(opts), an.L3(), an.L4()))
 	if err != nil {
 		t.Fatal(err)
 	}

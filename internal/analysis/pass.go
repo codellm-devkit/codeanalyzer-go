@@ -8,7 +8,7 @@
 // codeanalyzer-extension-builder can register out-of-tree passes.
 package analysis
 
-import "github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+import "github.com/codellm-devkit/codeanalyzer-go/internal/model"
 
 // AnalysisContext carries the shared context available to every pass.
 type AnalysisContext struct {
@@ -19,9 +19,9 @@ type AnalysisContext struct {
 // AnalysisResult holds the output of a single pass run.
 type AnalysisResult struct {
 	// Entrypoints discovered by this pass, keyed by framework name.
-	Entrypoints map[string][]schema.GoEntrypoint
+	Entrypoints map[string][]model.GoEntrypoint
 	// SyntheticEdges are additional call-graph edges contributed by this pass.
-	SyntheticEdges []schema.GoCallEdge
+	SyntheticEdges []model.GoCallEdge
 }
 
 // AnalysisPass is the interface every built-in and out-of-tree pass implements.
@@ -34,5 +34,5 @@ type AnalysisPass interface {
 	// this pass runs. The registry hard-errors on unsatisfied dependencies.
 	Requires() []string
 	// Run performs the analysis and returns its contributions.
-	Run(app *schema.GoApplication, ctx AnalysisContext) (AnalysisResult, error)
+	Run(app *model.GoApplication, ctx AnalysisContext) (AnalysisResult, error)
 }

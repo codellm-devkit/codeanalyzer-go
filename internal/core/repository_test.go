@@ -8,8 +8,8 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/core"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // repoProject is a Go module with no requires (so no network materialization),
@@ -31,7 +31,7 @@ func repoProject(t *testing.T) string {
 	return dir
 }
 
-// emitJSON runs Analyze at level 1 and returns the v2 analysis.json bytes.
+// emitJSON runs Analyze at level 1 and returns the analysis.json bytes.
 func emitJSON(t *testing.T, dir string, artifactText bool) []byte {
 	t.Helper()
 	opts := options.AnalysisOptions{
@@ -42,11 +42,11 @@ func emitJSON(t *testing.T, dir string, artifactText bool) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity, err := v2.ResolveIdentity("repoapp", nil)
+	identity, err := schema.ResolveIdentity("repoapp", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := v2emit.Emit(app, identity, dir, int(opts.Level), "test", 0, nil, nil)
+	payload := emit.Emit(app, identity, dir, int(opts.Level), "test", 0, nil, nil)
 	out, err := json.Marshal(payload)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestAnalyze_ArtifactsDefaultMetadataOnly(t *testing.T) {
 	dir := repoProject(t)
 	var doc struct {
 		Application struct {
-			Artifacts map[string]v2.Artifact `json:"artifacts"`
+			Artifacts map[string]schema.Artifact `json:"artifacts"`
 		} `json:"application"`
 	}
 	if err := json.Unmarshal(emitJSON(t, dir, false), &doc); err != nil {
@@ -83,7 +83,7 @@ func TestAnalyze_ArtifactTextCapturesSource(t *testing.T) {
 	dir := repoProject(t)
 	var doc struct {
 		Application struct {
-			Artifacts map[string]v2.Artifact `json:"artifacts"`
+			Artifacts map[string]schema.Artifact `json:"artifacts"`
 		} `json:"application"`
 	}
 	if err := json.Unmarshal(emitJSON(t, dir, true), &doc); err != nil {

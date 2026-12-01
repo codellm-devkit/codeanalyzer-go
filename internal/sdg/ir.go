@@ -5,8 +5,8 @@
 // summaries.
 //
 // The IR here holds no can:// ids: vertices are keyed by (L3Key, local key)
-// and cross-callable edges by L3Key pairs and external signatures. The v2
-// emitter mints the global ids. This package must not import v2emit or core.
+// and cross-callable edges by L3Key pairs and external signatures. The
+// emitter mints the global ids. This package must not import emit or core.
 package sdg
 
 import (
@@ -15,7 +15,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 // Target is a call target: an in-project callable or a library stand-in.
@@ -76,10 +76,10 @@ type Degraded struct {
 // Result is the L4 overlay of a run.
 type Result struct {
 	Callables         map[dataflow.L3Key]CallableSDG
-	Externals         map[string][]Vertex                // stand-in formal vertices by full callee sig
-	NewExternals      map[string]schema.GoExternalCallee // externals only VTA reached
+	Externals         map[string][]Vertex               // stand-in formal vertices by full callee sig
+	NewExternals      map[string]model.GoExternalCallee // externals only VTA reached
 	ParamIn, ParamOut []ParamEdge
-	CallEdges         []schema.GoCallEdge // prov ["vta"]
+	CallEdges         []model.GoCallEdge // prov ["vta"]
 	Degraded          []Degraded
 }
 
@@ -89,9 +89,9 @@ type Input struct {
 	Pkgs        map[string]*packages.Package
 	Variants    []*packages.Package // every loaded package, test variants included (SymbolTableBuilder.Loaded); nil = Pkgs' values
 	ProjectDir  string
-	SymbolTable map[string]schema.GoFile
-	Externals   map[string]schema.GoExternalCallee
-	CallGraph   []schema.GoCallEdge // L2 edges (app.CallGraph)
+	SymbolTable map[string]model.GoFile
+	Externals   map[string]model.GoExternalCallee
+	CallGraph   []model.GoCallEdge // L2 edges (app.CallGraph)
 	Units       []dataflow.Unit
 	L3          map[dataflow.L3Key]dataflow.Result
 	K, Jobs     int

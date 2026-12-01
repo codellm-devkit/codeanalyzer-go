@@ -4,30 +4,30 @@ import (
 	"reflect"
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // repoAnalysis is a minimal L1 analysis carrying only the repository layer:
 // go.mod and go.sum artifacts, two dependencies (one locked, one not), and a
 // nested tools/go.mod whose dependency its own tools/go.sum locks.
-func repoAnalysis() *v2.Analysis {
+func repoAnalysis() *schema.Analysis {
 	const app = "can://frontend/frontend"
 	goMod := app + "/artifact/go.mod"
 	goSum := app + "/artifact/go.sum"
 	toolsMod := app + "/artifact/tools/go.mod"
 	toolsSum := app + "/artifact/tools/go.sum"
-	return &v2.Analysis{
-		IdentityVersion: 2, SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 1,
-		Application: v2.Application{
+	return &schema.Analysis{
+		IdentityVersion: 2, SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 1,
+		Application: schema.Application{
 			IdentityVersion: 2, ID: app, Kind: "application",
-			Artifacts: map[string]v2.Artifact{
+			Artifacts: map[string]schema.Artifact{
 				"go.mod": {ID: goMod, Kind: "artifact", Path: "go.mod", Format: "gomod", Roles: []string{"dependency-manifest"},
 					SizeBytes: 42, SHA256: "abc123", Source: "module frontend\n", Extraction: "full"},
 				"go.sum":       {ID: goSum, Kind: "artifact", Path: "go.sum", Format: "gosum", Roles: []string{"lockfile"}, Extraction: "none"},
 				"tools/go.mod": {ID: toolsMod, Kind: "artifact", Path: "tools/go.mod", Format: "gomod", Extraction: "none"},
 				"tools/go.sum": {ID: toolsSum, Kind: "artifact", Path: "tools/go.sum", Format: "gosum", Extraction: "none"},
 			},
-			Dependencies: []v2.Dependency{
+			Dependencies: []schema.Dependency{
 				{Name: "github.com/gorilla/mux", Ecosystem: "golang", Spec: "v1.8.0", Kind: "runtime", Direct: true,
 					LockedVersion: "v1.8.0", LockedIn: goSum, DeclaredIn: goMod, Prov: []string{"declared", "lockfile"}},
 				{Name: "golang.org/x/text", Ecosystem: "golang", Spec: "v0.14.0", Kind: "runtime", Direct: false,

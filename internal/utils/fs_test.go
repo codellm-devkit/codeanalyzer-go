@@ -18,8 +18,8 @@ func TestIsTestFile(t *testing.T) {
 		{"foo_test.go", true},
 		{"server_test.go", true},
 		{"foo.go", false},
-		{"test.go", false},   // doesn't end with _test.go
-		{"_test.go", true},   // edge case: file is literally "_test.go"
+		{"test.go", false}, // doesn't end with _test.go
+		{"_test.go", true}, // edge case: file is literally "_test.go"
 		{"", false},
 		{"foo_test.go.bak", false},
 	}

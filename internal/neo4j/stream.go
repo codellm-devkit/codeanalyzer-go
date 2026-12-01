@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -177,7 +177,7 @@ func streamParamEdges(src Source, st stager) (int, error) {
 	}
 	for _, s := range []struct {
 		rel   string
-		edges iter.Seq[v2.ParamEdge]
+		edges iter.Seq[schema.ParamEdge]
 	}{{RelParamIn, src.ParamIn()}, {RelParamOut, src.ParamOut()}} {
 		for e := range s.edges {
 			chunk = append(chunk, paramEdgeRow(s.rel, e))
@@ -239,7 +239,7 @@ func replayRows(rows GraphRows, st stager) (nodes, edges int, err error) {
 
 // appRow is the application row projectApplication makes, without
 // degraded_json, which is known only after the module walk.
-func appRow(env *v2.Analysis) NodeRow {
+func appRow(env *schema.Analysis) NodeRow {
 	p := &projector{b: NewRowBuilder(), analysis: env}
 	p.projectApplication(nil)
 	return p.b.Finish().Nodes[0]

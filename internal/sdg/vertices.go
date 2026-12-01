@@ -10,7 +10,7 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/astwalk"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // The `of` markers of the L4 vertices (spec §4.6, D6): Python's spelling,
@@ -738,7 +738,7 @@ func (p *ports) capSites(u dataflow.Unit, taken map[string]bool) []capSite {
 			}
 		}
 		pos := p.in.Fset.PositionFor(l.Lit.Pos(), false)
-		cs := capSite{key: dataflow.NextFreeKey(v2.LocalID(pos.Line, pos.Column), taken), host: host, lit: l.Lit, caps: caps}
+		cs := capSite{key: dataflow.NextFreeKey(schema.LocalID(pos.Line, pos.Column), taken), host: host, lit: l.Lit, caps: caps}
 		j := 0
 		for i, v := range caps {
 			cs.ofs = append(cs.ofs, ofCapture+v.Name())

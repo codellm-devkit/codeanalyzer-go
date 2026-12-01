@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // The lazy push upserts a module's rows only when that module's content_hash
@@ -20,7 +20,7 @@ import (
 // symbol-table builder and emitter, and project each version with Project.
 
 // analyzeXF writes the files to a fresh project and returns its L1 analysis.
-func analyzeXF(t *testing.T, files map[string]string) *v2.Analysis {
+func analyzeXF(t *testing.T, files map[string]string) *schema.Analysis {
 	t.Helper()
 	dir := t.TempDir()
 	for rel, content := range files {
@@ -33,12 +33,12 @@ func analyzeXF(t *testing.T, files map[string]string) *v2.Analysis {
 	if err != nil {
 		t.Fatalf("symbol table build: %v", err)
 	}
-	app := &schema.GoApplication{SymbolTable: st}
-	id, err := v2.ResolveIdentity("xf", nil)
+	app := &model.GoApplication{SymbolTable: st}
+	id, err := schema.ResolveIdentity("xf", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return v2emit.Emit(app, id, dir, 1, "lazy-push-test", 0, nil, nil)
+	return emit.Emit(app, id, dir, 1, "lazy-push-test", 0, nil, nil)
 }
 
 // lazyUpsertIDs is the set of node ids a lazy (non-eager) push would upsert when

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strconv"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -390,7 +390,7 @@ func (w *boltWriter) storedAppStale() (bool, error) {
 			namespaceValue, _ := res.Record().Get("ns")
 			name, nameOK := nameValue.(string)
 			namespace, namespaceOK := namespaceValue.(string)
-			identity, identityErr := v2.ResolveIdentity(name, &namespace)
+			identity, identityErr := schema.ResolveIdentity(name, &namespace)
 			if !nameOK || !namespaceOK || identityErr != nil || identity.ApplicationID != w.appID {
 				return fmt.Errorf("incompatible stored application identity metadata")
 			}
@@ -453,7 +453,7 @@ func eagerPurgeQuery(root string) (string, map[string]any) {
 }
 
 // artifactPrefix is the id prefix of an application's artifacts:
-// <app>/artifact/ (spec v2-artifacts).
+// <app>/artifact/ (spec artifacts).
 func artifactPrefix(root string) string {
 	return descendantPrefix(root) + "artifact/"
 }

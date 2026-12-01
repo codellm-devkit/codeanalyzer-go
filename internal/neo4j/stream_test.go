@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // collectStager records the stages in order.
@@ -62,9 +62,9 @@ func (c *collectStager) end() error {
 }
 
 // parityFixtures are the trees the parity gate projects both ways.
-func parityFixtures(t *testing.T) map[string]*v2.Analysis {
+func parityFixtures(t *testing.T) map[string]*schema.Analysis {
 	t.Helper()
-	fx := map[string]*v2.Analysis{
+	fx := map[string]*schema.Analysis{
 		"multipackage L2": buildMultipackageL2(t),
 		"dataflow L1":     buildDataflowAt(t, 1),
 		"dataflow L3":     buildDataflowL3(t),
@@ -81,38 +81,38 @@ func parityFixtures(t *testing.T) map[string]*v2.Analysis {
 // crossModuleAnalysis is a hand-built tree whose facts cross modules the way
 // pass 1 cannot see: a.go's body callee and embedded type live in b.go, a.go's
 // type embeds a call-graph ghost, and one external is reached by a body callee only.
-func crossModuleAnalysis() *v2.Analysis {
+func crossModuleAnalysis() *schema.Analysis {
 	const app = "can://x/x"
-	a, b := v2.ModuleID(app, "a.go"), v2.ModuleID(app, "b.go")
-	typeB, iface := v2.TypeID(b, "B"), v2.TypeID(b, "I")
-	f, g := v2.CallableID(a, "F()"), v2.CallableID(b, "G()")
-	ghost := v2.ExternalID(app, "lib", "Q")    // call graph only
-	bodyOnly := v2.ExternalID(app, "lib", "E") // body callee only
-	return &v2.Analysis{
-		IdentityVersion: 2, SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 2,
-		Application: v2.Application{
+	a, b := schema.ModuleID(app, "a.go"), schema.ModuleID(app, "b.go")
+	typeB, iface := schema.TypeID(b, "B"), schema.TypeID(b, "I")
+	f, g := schema.CallableID(a, "F()"), schema.CallableID(b, "G()")
+	ghost := schema.ExternalID(app, "lib", "Q")    // call graph only
+	bodyOnly := schema.ExternalID(app, "lib", "E") // body callee only
+	return &schema.Analysis{
+		IdentityVersion: 2, SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 2,
+		Application: schema.Application{
 			IdentityVersion: 2, ID: app, Kind: "application",
-			SymbolTable: map[string]v2.Module{
+			SymbolTable: map[string]schema.Module{
 				"a.go": {ID: a, Kind: "module", Package: "x",
-					Imports: []v2.Import{{Name: "b", Path: "b.go"}, {Name: "fmt", Path: "fmt"}},
-					Types: map[string]v2.Type{"A": {ID: v2.TypeID(a, "A"), Kind: "struct",
+					Imports: []schema.Import{{Name: "b", Path: "b.go"}, {Name: "fmt", Path: "fmt"}},
+					Types: map[string]schema.Type{"A": {ID: schema.TypeID(a, "A"), Kind: "struct",
 						BaseTypes: []string{typeB, ghost, "raw.Unresolved"}, Interfaces: []string{iface}}},
-					Functions: map[string]v2.Callable{"F()": {ID: f, Kind: "function", Signature: "F()",
-						Body: map[string]v2.BodyNode{
+					Functions: map[string]schema.Callable{"F()": {ID: f, Kind: "function", Signature: "F()",
+						Body: map[string]schema.BodyNode{
 							"0": {Kind: "call", Callee: &g},
 							"1": {Kind: "call", Callee: new(bodyOnly)},
 						}}},
 				},
 				"b.go": {ID: b, Kind: "module", Package: "x",
-					Types: map[string]v2.Type{
+					Types: map[string]schema.Type{
 						"B": {ID: typeB, Kind: "struct"},
 						"I": {ID: iface, Kind: "interface"},
 					},
-					Functions: map[string]v2.Callable{"G()": {ID: g, Kind: "function", Signature: "G()"}},
+					Functions: map[string]schema.Callable{"G()": {ID: g, Kind: "function", Signature: "G()"}},
 				},
 			},
-			CallGraph: []v2.Edge{{Src: f, Dst: g, Weight: 1}, {Src: f, Dst: ghost, Weight: 1}},
-			ExternalSymbols: map[string]v2.ExternalSymbol{
+			CallGraph: []schema.Edge{{Src: f, Dst: g, Weight: 1}, {Src: f, Dst: ghost, Weight: 1}},
+			ExternalSymbols: map[string]schema.ExternalSymbol{
 				bodyOnly: {ID: bodyOnly, Kind: "external", Name: "E", Module: "lib", Signature: "E"},
 			},
 		},
@@ -198,13 +198,13 @@ func TestStream_ParityWithProject(t *testing.T) {
 	}
 }
 
-// TestStream_ParityThroughEmitterStream: streamGraph over v2emit.Open equals Project(v2emit.Emit(...)).
+// TestStream_ParityThroughEmitterStream: streamGraph over emit.Open equals Project(emit.Emit(...)).
 func TestStream_ParityThroughEmitterStream(t *testing.T) {
 	for _, name := range []string{"dataflow", "chi", "generics", "storedlit", "rangefunc"} {
 		in := buildL4Inputs(t, name)
-		want := Project(v2emit.Emit(in.app, in.identity, in.dir, 4, "neo4j-gate", 3, in.l3, in.l4))
+		want := Project(emit.Emit(in.app, in.identity, in.dir, 4, "neo4j-gate", 3, in.l3, in.l4))
 		c := &collectStager{}
-		src := v2emit.Open(in.app, in.identity, in.dir, 4, "neo4j-gate", 3, in.l3, in.l4)
+		src := emit.Open(in.app, in.identity, in.dir, 4, "neo4j-gate", 3, in.l3, in.l4)
 		if _, _, err := streamGraph(src, c); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

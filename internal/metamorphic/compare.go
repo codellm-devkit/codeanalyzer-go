@@ -36,7 +36,7 @@ import (
 	"strings"
 	"sync"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // View is the normalized analysis.
@@ -147,7 +147,7 @@ func Collect(r io.Reader) (*View, error) {
 					if err != nil {
 						return nil, err
 					}
-					var m v2.Module
+					var m schema.Module
 					if err := dec.Decode(&m); err != nil {
 						return nil, err
 					}
@@ -157,7 +157,7 @@ func Collect(r io.Reader) (*View, error) {
 					return nil, err
 				}
 			case "call_graph":
-				var es []v2.Edge
+				var es []schema.Edge
 				if err := dec.Decode(&es); err != nil {
 					return nil, err
 				}
@@ -165,7 +165,7 @@ func Collect(r io.Reader) (*View, error) {
 					v.App["cg|"+resolveID(ids, e.Src)+"|"+resolveID(ids, e.Dst)+"|"+strings.Join(e.Prov, ",")] = true
 				}
 			case "external_symbols":
-				var ext map[string]v2.ExternalSymbol
+				var ext map[string]schema.ExternalSymbol
 				if err := dec.Decode(&ext); err != nil {
 					return nil, err
 				}
@@ -186,7 +186,7 @@ func Collect(r io.Reader) (*View, error) {
 					return nil, err
 				}
 				for dec.More() {
-					var e v2.ParamEdge
+					var e schema.ParamEdge
 					if err := dec.Decode(&e); err != nil {
 						return nil, err
 					}
@@ -223,7 +223,7 @@ func resolveID(ids map[string]string, id string) string {
 	return "?" + id
 }
 
-// globalNode is the Node of a global body-node id (v2.GlobalOrdinal).
+// globalNode is the Node of a global body-node id (schema.GlobalOrdinal).
 func globalNode(ids map[string]string, gid string) string {
 	i := strings.LastIndexByte(gid, '@')
 	if i < 0 {
@@ -236,9 +236,9 @@ func globalNode(ids map[string]string, gid string) string {
 	return Node(resolveID(ids, owner), local)
 }
 
-func (v *View) addModule(rel string, m *v2.Module, ids map[string]string, callee map[*CV]map[string]string) {
-	var walk func(c *v2.Callable, file string, topInit bool)
-	walk = func(c *v2.Callable, file string, topInit bool) {
+func (v *View) addModule(rel string, m *schema.Module, ids map[string]string, callee map[*CV]map[string]string) {
+	var walk func(c *schema.Callable, file string, topInit bool)
+	walk = func(c *schema.Callable, file string, topInit bool) {
 		if c.SourceFile != "" {
 			file = c.SourceFile
 		}
@@ -435,7 +435,7 @@ func (m *mapper) key(file, k string) (string, string, bool) {
 	if !ok {
 		return k, file, false
 	}
-	return v2.LocalID(p.Line, p.Col) + g[3], p.File, true
+	return schema.LocalID(p.Line, p.Col) + g[3], p.File, true
 }
 
 func (m *mapper) must(ident, file, k string) string {
@@ -682,7 +682,7 @@ func (r Ref) resolve(m *mapper, file string, marks map[string]Pos) (string, erro
 		if !ok {
 			return "", fmt.Errorf("no mark %s", r.Mark)
 		}
-		return v2.LocalID(p.Line, p.Col), nil
+		return schema.LocalID(p.Line, p.Col), nil
 	}
 	k, _, ok := m.key(file, r.Pre)
 	if !ok {

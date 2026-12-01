@@ -9,8 +9,8 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/core"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // initProject declares two func init() in one file (Go allows any number per
@@ -46,11 +46,11 @@ func emitCallGraphJSON(t *testing.T, dir string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity, err := v2.ResolveIdentity("repoapp", nil)
+	identity, err := schema.ResolveIdentity("repoapp", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := json.Marshal(v2emit.Emit(app, identity, dir, int(opts.Level), "test", 0, nil, nil))
+	out, err := json.Marshal(emit.Emit(app, identity, dir, int(opts.Level), "test", 0, nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

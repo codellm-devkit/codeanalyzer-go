@@ -3,7 +3,7 @@ package neo4j
 import (
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // The projector writes start_line and end_line beside span_json on every span-bearing
@@ -18,18 +18,18 @@ func TestProject_SpanLineProperties(t *testing.T) {
 		bod = fn + "@12:3"
 		syn = fn + "@entry"
 	)
-	span := func(sl, el int) v2.Span { return v2.Span{Start: [2]int{sl, 1}, End: [2]int{el, 2}} }
-	a := &v2.Analysis{
-		IdentityVersion: 2, SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 1,
-		Application: v2.Application{
+	span := func(sl, el int) schema.Span { return schema.Span{Start: [2]int{sl, 1}, End: [2]int{el, 2}} }
+	a := &schema.Analysis{
+		IdentityVersion: 2, SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 1,
+		Application: schema.Application{
 			IdentityVersion: 2, ID: app, Kind: "application",
-			SymbolTable: map[string]v2.Module{
-				"a.go": {ID: mod, Kind: "module", Span: span(1, 20), Types: map[string]v2.Type{
+			SymbolTable: map[string]schema.Module{
+				"a.go": {ID: mod, Kind: "module", Span: span(1, 20), Types: map[string]schema.Type{
 					"T": {ID: typ, Kind: "struct", Span: span(5, 9), StartLine: 5, EndLine: 9,
-						Fields: map[string]v2.Field{"n": {ID: fld, Kind: "field", Span: span(6, 6), StartLine: 6, EndLine: 6}},
-						Callables: map[string]v2.Callable{
+						Fields: map[string]schema.Field{"n": {ID: fld, Kind: "field", Span: span(6, 6), StartLine: 6, EndLine: 6}},
+						Callables: map[string]schema.Callable{
 							"M": {ID: fn, Kind: "method", Signature: "example.com/a.T.M", Span: span(11, 14), StartLine: 11, EndLine: 14,
-								Body: map[string]v2.BodyNode{
+								Body: map[string]schema.BodyNode{
 									"12:3":   {ID: bod, Kind: "call", Span: span(12, 12), StartLine: 12, EndLine: 12},
 									"@entry": {ID: syn, Kind: "entry"},
 								}},

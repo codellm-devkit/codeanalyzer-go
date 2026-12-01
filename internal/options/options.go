@@ -50,7 +50,7 @@ type AnalysisOptions struct {
 	// LibraryModels is the --library-models JSON file overriding library
 	// stand-in summaries at L4 (sdg.LoadModels). Empty = the defaults.
 	LibraryModels string
-	// AnalyzerVersion is the analyzer's own version, recorded in the v2
+	// AnalyzerVersion is the analyzer's own version, recorded in the
 	// manifest's analyzer{} tag. Set by the CLI from its build-stamped value.
 	AnalyzerVersion string
 	// TargetFiles restricts analysis to specific files (incremental mode).

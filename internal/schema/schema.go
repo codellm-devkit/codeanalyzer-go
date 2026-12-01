@@ -1,279 +1,402 @@
-// Package schema defines the canonical data contract for codeanalyzer-go output.
+// Package schema defines the canonical CLDK schema types that codeanalyzer-go
+// emits. It is a faithful transcript of the keystone
+// (designing-cldk-changes/references/canonical-schema.md) and the Go-specific
+// leaf additions recorded in the repo-root CLAUDE.md § Schema decisions.
 //
-// The root object is GoApplication{symbol_table, call_graph}. Every field uses
-// snake_case JSON keys so the Python SDK's Pydantic models parse it without
-// transformation. Design decisions are recorded in .claude/SCHEMA_DECISIONS.md.
+// The model is ONE additive containment tree
+// (application → module → type → callable → body) with typed edge overlays
+// laid over it (a Code Property Graph). This package declares the L1 tree, the
+// L2 refinement/edge slots, the L3 body completion (statement nodes, body
+// node id/parent, the callable's cfg/cdg/ddg) and the L4 fields (the envelope's
+// degraded marker, body node `of`, a callable's summary, the application's
+// param_in/param_out, an external symbol's receiver and body). The L4 fields
+// are all omitempty and absent below -a 4; they reuse the L1-L3 ids/spans
+// unchanged.
+//
+// Conventions from the keystone, held here:
+//   - snake_case JSON keys everywhere, so one set of SDK models parses every
+//     analyzer.
+//   - a fact is present or absent; there is no null, EXCEPT the one sanctioned
+//     `callee: null` refinement slot on a call node (null at L1, backfilled at
+//     L2). Absence is the "no fact" encoding — `omitempty` on optional fields.
+//   - open-vocabulary fields (prov, tags) are plain strings.
 package schema
 
-import "go/token"
+import "encoding/json"
 
-// ─── Leaf models ─────────────────────────────────────────────────────────────
+// SchemaVersion is the canonical schema major this package targets.
+const SchemaVersion = "2.0.0"
 
-// GoImport represents a single import declaration in a Go source file.
-type GoImport struct {
-	Module    string `json:"module"`
-	Alias     string `json:"alias,omitempty"`
+// Language is the analyzer's language tag in the manifest and `can://<namespace>/<app>/<lang>/…`.
+const Language = "go"
+
+// ─── Positioning ───────────────────────────────────────────────────────────
+
+// Span is the one universal node attribute: where in source the node lives.
+// line:col addresses and displays; bytes slices module.source in O(1). Byte
+// offsets are UTF-8 offsets into module.source (Go source is natively UTF-8).
+type Span struct {
+	// Start is [line, col] of the first byte (1-based line, 1-based col).
+	Start [2]int `json:"start"`
+	// End is [line, col] one past the last byte.
+	End [2]int `json:"end"`
+	// Bytes is [from, to) UTF-8 byte offsets into module.source.
+	Bytes [2]int `json:"bytes"`
+}
+
+// ─── Root envelope ───────────────────────────────────────────────────────────
+
+// Analysis is the top-level payload written to analysis.json / stdout. Its
+// siblings of `application` carry the manifest; consumers read `max_level`
+// rather than sniffing for keys. k_limit (the field-path depth bound of the
+// L3 and L4 access paths) is present only at max_level >= 3.
+type Analysis struct {
+	IdentityVersion int         `json:"identity_version"`
+	SchemaVersion   string      `json:"schema_version"`
+	Language        string      `json:"language"`
+	MaxLevel        int         `json:"max_level"`
+	KLimit          int         `json:"k_limit,omitempty"`
+	Analyzer        AnalyzerTag `json:"analyzer"`
+	Application     Application `json:"application"`
+	// Degraded records the L4 degradation markers (spec §4.15); absent when
+	// the run degraded nothing and below -a 4.
+	Degraded []Degraded `json:"degraded,omitempty"`
+}
+
+// Degraded is one degradation marker: an L4 step that fell back to a coarser
+// result. Code is an open vocabulary of plain strings (spec §4.15); Detail,
+// Packages and Callables say what was affected.
+type Degraded struct {
+	Code      string   `json:"code"`
+	Detail    string   `json:"detail,omitempty"`
+	Packages  []string `json:"packages,omitempty"`
+	Callables []string `json:"callables,omitempty"`
+}
+
+// AnalyzerTag identifies the producing analyzer and version.
+type AnalyzerTag struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// Application is the root node of the containment tree.
+type Application struct {
+	IdentityVersion int    `json:"identity_version"`
+	ApplicationName string `json:"application_name"`
+	// Name is the application's name: the same value as ApplicationName (additive,
+	// spec application-name-field). ApplicationName is kept unchanged.
+	Name              string `json:"name"`
+	IdentityNamespace string `json:"identity_namespace"`
+	// ID is `can://<namespace>/<app>` — the app segment is outermost, so a polyglot
+	// app shares one prefix across languages. <app> is the --app-name value (default: input dir base name).
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // always "application"
+	// SymbolTable is the L1 named map keyed by relative file path.
+	SymbolTable map[string]Module `json:"symbol_table"`
+	// CallGraph holds the L2 cross-function edges (callable → callable). Empty
+	// at L1.
+	CallGraph []Edge `json:"call_graph"`
+	// ExternalSymbols holds the out-of-project (library) callables the call graph
+	// reaches, keyed by their `can://<namespace>/<app>/@external/<import-path>/<sig>` id.
+	// Absent when the analysis saw no library call.
+	ExternalSymbols map[string]ExternalSymbol `json:"external_symbols,omitempty"`
+	// Artifacts holds every non-.go project file, keyed by its repo-relative path
+	// (spec artifacts). Level-independent; absent when the project has no files.
+	Artifacts map[string]Artifact `json:"artifacts,omitempty"`
+	// Dependencies holds the go.mod requires, sorted by module path. Absent when
+	// the project has no root go.mod.
+	Dependencies []Dependency `json:"dependencies,omitempty"`
+	// ParamIn and ParamOut are the L4 interprocedural parameter edges between
+	// global body-node ids. Absent below -a 4.
+	ParamIn  []ParamEdge `json:"param_in,omitempty"`
+	ParamOut []ParamEdge `json:"param_out,omitempty"`
+}
+
+// ParamEdge is an L4 interprocedural parameter edge (call-site actual →
+// callee formal for param_in, callee formal/return → call-site result for
+// param_out) on the access path Var.
+type ParamEdge struct {
+	Src string `json:"src"`
+	Dst string `json:"dst"`
+	Var string `json:"var"`
+}
+
+// ExternalSymbol is a library callable that call-graph edges and call nodes
+// target but whose body is not in the project. It is a leaf node: identity and
+// signature only.
+type ExternalSymbol struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // always "external"
+	Name string `json:"name"`
+	// Module is the package import path the symbol lives in.
+	Module string `json:"module"`
+	// Signature is the id's last segment: [Type.]Name, no import-path prefix.
+	Signature  string              `json:"signature"`
+	Parameters []ExternalParameter `json:"parameters"`
+	ReturnType string              `json:"return_type,omitempty"`
+	// Receiver is the method receiver (absent on a plain function): the name
+	// is the receiver variable, or _recv when unnamed or `_`; the type is the
+	// origin's receiver type string.
+	Receiver *ExternalParameter `json:"receiver,omitempty"`
+	// Body holds the L4 stand-in body nodes of a library callee (spec §6).
+	Body map[string]BodyNode `json:"body,omitempty"`
+}
+
+// ExternalParameter is a library callee's formal parameter. It has no span: the
+// declaration is not in the project, so there is no location to slice.
+type ExternalParameter struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	IsVariadic bool   `json:"is_variadic,omitempty"`
+}
+
+// ─── module (per-file compilation unit) ───────────────────────────────────────
+
+// Module is one Go source file: the L1 per-file container.
+type Module struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // always "module"
+	Span Span   `json:"span"`
+	// StartLine and EndLine equal span.start[0] and span.end[0] (the whole file).
+	StartLine int `json:"start_line"`
+	EndLine   int `json:"end_line"`
+	// Package is the Go package the file belongs to.
+	Package string `json:"package"`
+	// Source is the WHOLE file's text, stored once. Every node's text slices
+	// from this via its span.bytes; there is no per-node `code`.
+	Source string `json:"source"`
+	// Imports are the file's import declarations.
+	Imports []Import `json:"imports"`
+	// Types is the named map of type declarations in the file.
+	Types map[string]Type `json:"types"`
+	// Functions is the named map of module-level callables (keyed by signature).
+	Functions map[string]Callable `json:"functions"`
+	// ContentHash supports incremental caching; it is not identity.
+	ContentHash string `json:"content_hash,omitempty"`
+}
+
+// Import is a single import declaration.
+type Import struct {
+	Name      string `json:"name"`            // imported package name
+	Path      string `json:"path"`            // import path, e.g. "hash/fnv"
+	Alias     string `json:"alias,omitempty"` // present only when aliased
+	Span      Span   `json:"span"`
 	StartLine int    `json:"start_line"`
 	EndLine   int    `json:"end_line"`
 }
 
-// GoComment represents a comment (line, block, or doc comment).
-type GoComment struct {
-	Content      string `json:"content"`
-	StartLine    int    `json:"start_line"`
-	EndLine      int    `json:"end_line"`
-	StartColumn  int    `json:"start_column"`
-	EndColumn    int    `json:"end_column"`
-	IsDocComment bool   `json:"is_doc_comment"`
+// ─── type ─────────────────────────────────────────────────────────────────────
+
+// Type is a named Go type. Kind is the specific type-declaration shape, not a
+// pile of is_* booleans.
+type Type struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"` // struct | interface | alias | defined
+	Span      Span   `json:"span"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+	// Signature is the type's full import-qualified name (one signatureOf()). The
+	// id carries only the bare type name, so this is where the package path lives.
+	Signature string `json:"signature"`
+	// BaseTypes are embedded type ids (struct/interface embedding — the explicit
+	// spine).
+	BaseTypes []string `json:"base_types,omitempty"`
+	// Interfaces are ids of interfaces this type is computed to satisfy via
+	// method-set matching (Go's structural implementation).
+	Interfaces []string `json:"interfaces,omitempty"`
+	// Callables are the type's methods, resolved to their receiver type
+	// regardless of source location. Keyed by signature.
+	Callables map[string]Callable `json:"callables"`
+	// Fields are the struct fields, keyed by name.
+	Fields map[string]Field `json:"fields,omitempty"`
 }
 
-// GoParameter represents a single parameter of a callable.
-type GoParameter struct {
+// Field is a struct field.
+type Field struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"` // always "field"
+	Type      string `json:"type"`
+	Span      Span   `json:"span"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+}
+
+// ─── callable ─────────────────────────────────────────────────────────────────
+
+// Callable is a function, method, or closure. span.bytes → get_method_body =
+// module.source[bytes].
+type Callable struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"` // function | method | lambda
+	Span      Span   `json:"span"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+	// Signature is the full import-qualified name (one signatureOf()). The id
+	// carries only the bare member name, so this field is where the package path lives.
+	Signature string `json:"signature"`
+	// SourceFile names the callable's declaring file (a symbol_table key) when it
+	// differs from the module this callable is nested under — the Go case where a
+	// method is declared in a different file than its receiver type, and every
+	// closure (nested closures included) inside such a method. When set,
+	// Span.Bytes index symbol_table[SourceFile].source, NOT the nesting module's
+	// source; text = symbol_table[SourceFile].source[Span.Bytes]. Absent (the
+	// common case) means the declaring file is the nesting module. See CLAUDE.md
+	// § Schema decisions → callable.source_file and docs/design/specs/l1-emission.md.
+	SourceFile string `json:"source_file,omitempty"`
+	// Parameters are the ordered formal parameters.
+	Parameters []Parameter `json:"parameters"`
+	// ReturnType is the joined return type, e.g. "(int, error)".
+	ReturnType string `json:"return_type,omitempty"`
+	// ErrorChannel is the generalized error surface: populated from error-typed
+	// returns (those returns remain in ReturnType too).
+	ErrorChannel []string `json:"error_channel,omitempty"`
+	// Metrics is an extensible metrics map (e.g. {"cyclomatic": 3}).
+	Metrics map[string]int `json:"metrics,omitempty"`
+	// Body holds call nodes at L1 (keyed by local id), completing at L3.
+	Body map[string]BodyNode `json:"body"`
+	// Cfg, Cdg and Ddg are the L3 intra-callable edge lists; endpoints are
+	// local body keys. Absent below L3 and for a callable with no body.
+	Cfg []CfgEdge `json:"cfg,omitempty"`
+	Cdg []CdgEdge `json:"cdg,omitempty"`
+	Ddg []DdgEdge `json:"ddg,omitempty"`
+	// Summary is the L4 summary edge list (formal-in → formal-out through the
+	// callable); endpoints are local body keys. Absent below -a 4.
+	Summary []SummaryEdge `json:"summary,omitempty"`
+	// Callables are nested closures / function literals, each with its own
+	// can:// id.
+	Callables map[string]Callable `json:"callables,omitempty"`
+}
+
+// Parameter is a single formal parameter.
+type Parameter struct {
 	Name       string `json:"name"`
 	Type       string `json:"type"`
-	IsVariadic bool   `json:"is_variadic"`
+	Span       Span   `json:"span"`
 	StartLine  int    `json:"start_line"`
 	EndLine    int    `json:"end_line"`
+	IsVariadic bool   `json:"is_variadic,omitempty"`
 }
 
-// GoVariableDeclaration represents a variable declaration (var/short-assign).
-type GoVariableDeclaration struct {
-	Name        string `json:"name"`
-	Type        string `json:"type,omitempty"`
-	Initializer string `json:"initializer,omitempty"`
-	Scope       string `json:"scope"` // "package" | "function"
-	StartLine   int    `json:"start_line"`
-	EndLine     int    `json:"end_line"`
-	StartColumn int    `json:"start_column"`
-	EndColumn   int    `json:"end_column"`
+// ─── body nodes ────────────────────────────────────────────────────────────────
+
+// BodyNode is a node inside a callable's body, keyed by its local id
+// (line:col for real nodes, "@entry"/"@exit" for the synthetic ones). At L1
+// the only kind emitted is "call"; L3 adds statement | branch | loop | switch
+// | return | entry | exit.
+type BodyNode struct {
+	Kind string `json:"kind"` // "call" at L1
+	// ID is the node's global ordinal id, v2.GlobalOrdinal(callable id, key).
+	// Emitted at every level (from L1, R15 — Python parity), on every body
+	// node.
+	ID string `json:"id,omitempty"`
+	// Span is the node's source range. Absent (zero) only on the synthetic
+	// entry/exit nodes, which have no source.
+	Span Span `json:"span,omitzero"`
+	// StartLine and EndLine equal span.start[0] and span.end[0]; absent with the span.
+	StartLine int `json:"start_line,omitempty"`
+	EndLine   int `json:"end_line,omitempty"`
+	// Parent is, at L3+, the local key of the statement a satellite call
+	// node is nested in (the sanctioned parent refinement). Absent on CFG
+	// nodes.
+	Parent string `json:"parent,omitempty"`
+	// Callee is the sanctioned null→id refinement slot on a call node: null at
+	// L1, backfilled to a callable id at L2. A pointer with NO omitempty so it
+	// always serializes — as JSON null at L1 (the one place null is allowed),
+	// as an id once backfilled. The keystone requires the field to be present.
+	Callee *string `json:"callee"`
+	// IsGoroutine is true when the call is preceded by `go`.
+	IsGoroutine bool `json:"is_goroutine,omitempty"`
+	// IsDeferred is true when the call is preceded by `defer`.
+	IsDeferred bool `json:"is_deferred,omitempty"`
+	// Of names the value an L4 vertex carries (<return>, <return>:<i>, a
+	// parameter name, <capture>:<name>, <global>:<pkg>::<Name>). Absent below
+	// -a 4 and on L1-L3 nodes.
+	Of string `json:"of,omitempty"`
 }
 
-// GoField represents a struct field, including its struct tags.
-type GoField struct {
-	Name       string            `json:"name"`
-	Type       string            `json:"type"`
-	Comments   []GoComment       `json:"comments"`
-	Tags       map[string]string `json:"tags"` // parsed struct tags, e.g. {"json": "name,omitempty"}
-	IsExported bool              `json:"is_exported"`
-	IsEmbedded bool              `json:"is_embedded"` // anonymous/embedded field
-	StartLine  int               `json:"start_line"`
-	EndLine    int               `json:"end_line"`
+// SummaryEdge is an L4 summary edge between two local body keys of one callable.
+type SummaryEdge struct {
+	Src string `json:"src"`
+	Dst string `json:"dst"`
 }
 
-// GoSymbol represents a symbol accessed inside a callable.
-type GoSymbol struct {
-	Name          string `json:"name"`
-	Scope         string `json:"scope"` // "local" | "package" | "external"
-	Kind          string `json:"kind"`  // "variable" | "function" | "type" | "constant"
-	Type          string `json:"type,omitempty"`
-	QualifiedName string `json:"qualified_name,omitempty"`
-	IsBuiltin     bool   `json:"is_builtin"`
-	Lineno        int    `json:"lineno"`
-	ColOffset     int    `json:"col_offset"`
+// MarshalJSON writes the callee key on call nodes only: it is the call
+// node's refinement slot (always present there, null until resolved), and a
+// statement / control / synthetic node has no callee fact to carry.
+func (n BodyNode) MarshalJSON() ([]byte, error) {
+	type plain BodyNode
+	if n.Kind == "call" {
+		return json.Marshal(plain(n))
+	}
+	return json.Marshal(struct {
+		plain
+		Callee *string `json:"callee,omitempty"`
+	}{plain: plain(n)})
 }
 
-// ─── Call site ────────────────────────────────────────────────────────────────
+// ─── edges ─────────────────────────────────────────────────────────────────────
 
-// GoCallsite represents a single call expression inside a callable.
-// callee_signature is null when first recorded; the resolver backfills it
-// during call-graph construction (never during symbol-table build).
-type GoCallsite struct {
-	MethodName      string   `json:"method_name"`
-	ReceiverExpr    string   `json:"receiver_expr,omitempty"`
-	ReceiverType    string   `json:"receiver_type,omitempty"`
-	ArgumentTypes   []string `json:"argument_types"`
-	ReturnType      string   `json:"return_type,omitempty"`
-	CalleeSignature *string  `json:"callee_signature"` // null until resolved
-	// CalleeImportPath is the callee's package import path, set only when the
-	// resolved callee is an external (library) function; see GoApplication.Externals.
-	CalleeImportPath  string `json:"callee_import_path,omitempty"`
-	IsConstructorCall bool   `json:"is_constructor_call"`
-	IsGoroutine       bool   `json:"is_goroutine"`          // true when preceded by `go` keyword
-	IsDeferred        bool   `json:"is_deferred,omitempty"` // true when preceded by `defer` keyword
-	StartLine         int    `json:"start_line"`
-	StartColumn       int    `json:"start_column"`
-	EndLine           int    `json:"end_line"`
-	EndColumn         int    `json:"end_column"`
-	// Lparen is the call's raw CallExpr.Lparen in the builder's FileSet: the
-	// in-memory join key from an L1 site to its *ast.CallExpr (L3 body nodes,
-	// and go/ssa CallCommon.Pos() at L4). Never serialized; meaningless once
-	// the FileSet is gone.
-	Lparen token.Pos `json:"-"`
+// CfgEdge is an L3 control-flow edge between two local body keys. Kind is a
+// shared CFG edge kind or the Go add "defer_resume".
+type CfgEdge struct {
+	Src  string `json:"src"`
+	Dst  string `json:"dst"`
+	Kind string `json:"kind"`
 }
 
-// ─── Callable ─────────────────────────────────────────────────────────────────
-
-// GoCallable represents a function, method, or function literal in Go.
-// receiver_type / receiver_name are non-empty for methods; empty for functions.
-type GoCallable struct {
-	Name string `json:"name"`
-	// Path is the declaring file (a symbol_table key). A closure carries its
-	// enclosing callable's declaring file, so v1 inner_callables have a path.
-	Path                 string                  `json:"path"`
-	Signature            string                  `json:"signature"` // signatureOf() output — edge id
-	Comments             []GoComment             `json:"comments"`
-	Parameters           []GoParameter           `json:"parameters"`
-	ReturnType           string                  `json:"return_type"`  // joined, e.g. "(int, error)"
-	ReturnTypes          []string                `json:"return_types"` // Go extension: individual return types
-	Code                 string                  `json:"code,omitempty"`
-	StartLine            int                     `json:"start_line"`
-	EndLine              int                     `json:"end_line"`
-	CodeStartLine        int                     `json:"code_start_line"`
-	AccessedSymbols      []GoSymbol              `json:"accessed_symbols"`
-	CallSites            []GoCallsite            `json:"call_sites"`
-	InnerCallables       map[string]GoCallable   `json:"inner_callables"`
-	LocalVariables       []GoVariableDeclaration `json:"local_variables"`
-	CyclomaticComplexity int                     `json:"cyclomatic_complexity"`
-	IsEntrypoint         bool                    `json:"is_entrypoint"`
-	EntrypointFramework  string                  `json:"entrypoint_framework,omitempty"`
-	ReceiverType         string                  `json:"receiver_type,omitempty"` // e.g. "*MyStruct"
-	ReceiverName         string                  `json:"receiver_name,omitempty"` // e.g. "r"
-	IsExported           bool                    `json:"is_exported"`
+// CdgEdge is an L3 control-dependence edge between two local body keys.
+type CdgEdge struct {
+	Src string `json:"src"`
+	Dst string `json:"dst"`
 }
 
-// ─── Type (struct or interface) ───────────────────────────────────────────────
-
-// GoType represents a named Go type — either a struct (is_interface=false) or
-// an interface (is_interface=true). This unified model mirrors Go's native type
-// system where both are types.Named with different Underlying() values.
-//
-// base_types carries: embedded struct types (for structs) and the method-set
-// signatures of satisfied interfaces (for both) — the Go analog of base_classes.
-type GoType struct {
-	Name        string                `json:"name"`
-	Signature   string                `json:"signature"` // signatureOf() output
-	Comments    []GoComment           `json:"comments"`
-	Code        string                `json:"code,omitempty"`
-	IsInterface bool                  `json:"is_interface"`
-	TypeKind    string                `json:"type_kind,omitempty"` // struct | interface | alias | defined
-	IsExported  bool                  `json:"is_exported"`
-	Fields      []GoField             `json:"fields"`      // empty for interfaces
-	Methods     map[string]GoCallable `json:"methods"`     // sig → callable
-	BaseTypes   []string              `json:"base_types"`  // embedded types + satisfied interface sigs
-	InnerTypes  map[string]GoType     `json:"inner_types"` // Go doesn't nest, but preserves spine
-	StartLine   int                   `json:"start_line"`
-	EndLine     int                   `json:"end_line"`
+// DdgEdge is a data-dependence edge between two local body keys on the
+// k-limited access path Var. Prov is ["ssa"] at L3 (syntactic reaching
+// definitions; the keystone's token, shared with the siblings).
+type DdgEdge struct {
+	Src  string   `json:"src"`
+	Dst  string   `json:"dst"`
+	Var  string   `json:"var"`
+	Prov []string `json:"prov"`
 }
 
-// ─── File (Module analog) ─────────────────────────────────────────────────────
-
-// GoFile is the Module analog for Go: one compilation unit (source file).
-// symbol_table is keyed by file path relative to the project root.
-type GoFile struct {
-	FilePath    string                  `json:"file_path"`
-	PackageName string                  `json:"module_name"` // JSON key = module_name for spine compat
-	Imports     []GoImport              `json:"imports"`
-	Comments    []GoComment             `json:"comments"`
-	Types       map[string]GoType       `json:"classes"` // JSON key = classes for spine compat
-	Functions   map[string]GoCallable   `json:"functions"`
-	Variables   []GoVariableDeclaration `json:"variables"`
-	// Caching metadata
-	ContentHash  *string  `json:"content_hash"`
-	LastModified *float64 `json:"last_modified"`
-	FileSize     *int64   `json:"file_size"`
+// Edge is a typed edge overlay record. The list it lives in IS its type (there
+// is no `type` field). src/dst are node ids; no dangling endpoints.
+type Edge struct {
+	Src string `json:"src"`
+	Dst string `json:"dst"`
+	// Prov is open-vocabulary provenance, e.g. ["go/types"].
+	Prov []string `json:"prov,omitempty"`
+	// Weight accumulates when merging edges from multiple backends.
+	Weight int `json:"weight,omitempty"`
 }
 
-// ─── Call graph edge ──────────────────────────────────────────────────────────
-
-// GoCallEdge is an identity-only call-graph edge. source and target are
-// GoCallable.signature strings that must exist in the symbol table.
-type GoCallEdge struct {
-	Source     string            `json:"source"`
-	Target     string            `json:"target"`
-	Type       string            `json:"type"`       // always "CALL_DEP"
-	Weight     int               `json:"weight"`     // accumulated when merging backends
-	Provenance []string          `json:"provenance"` // e.g. ["go/types"]
-	Tags       map[string]string `json:"tags"`
-
-	// SourcePath is the relative file in which the source callable is declared.
-	// A signature is not globally unique for package-level init functions: Go
-	// permits many `func init()` per package (one per file), all sharing the
-	// signature "<pkgpath>.init". Those are distinct callables with distinct
-	// can:// ids (the id embeds the declaring file via its module), so the v2
-	// emitter needs this to resolve the edge's source to the SPECIFIC init that
-	// owns the call site rather than to an arbitrary one. Empty for callables
-	// whose signature is already unique (the common case). Internal-only; not
-	// part of the v2 output schema.
-	SourcePath string `json:"-"`
-
-	// TargetPath is the relative file declaring the target callable, set only
-	// when the signature alone may not name it: a VTA target can be a closure
-	// of a package-level init ("<pkg>.init.closure_1" repeats once per file
-	// with an init). Empty for L2 edges (a static call never targets an init
-	// or a closure) and for an external target. Internal-only, like SourcePath.
-	TargetPath string `json:"-"`
+// Artifact is one non-.go project file. Its id is can://<namespace>/<app>/artifact/<path>.
+// Source is the whole file text only under --artifact-text; otherwise absent.
+type Artifact struct {
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"` // always "artifact"
+	Path       string   `json:"path"`
+	Format     string   `json:"format"`
+	Roles      []string `json:"roles,omitempty"`
+	SizeBytes  int64    `json:"size_bytes"`
+	SHA256     string   `json:"sha256"`
+	Source     string   `json:"source,omitempty"`
+	Extraction string   `json:"extraction"` // none | full
 }
 
-// ─── Root object ──────────────────────────────────────────────────────────────
-
-// GoApplication is the root of analysis.json. The SDK facade deserializes this.
-type GoApplication struct {
-	SymbolTable map[string]GoFile         `json:"symbol_table"` // file_path → GoFile
-	CallGraph   []GoCallEdge              `json:"call_graph"`   // identity-only edges
-	Entrypoints map[string][]GoEntrypoint `json:"entrypoints"`  // optional, default {}
-	// Externals holds the library (out-of-project) functions the resolver saw
-	// called, keyed by the full callee signature ("<importpath>.[Type.]Name").
-	Externals map[string]GoExternalCallee `json:"externals,omitempty"`
-	// Repository holds the repository-artifact facts (non-.go project files and
-	// go.mod/go.sum dependencies), set by the analyzer after symbol-table
-	// construction. Never cached or serialized in the v1 model: it is recomputed
-	// on every run, since it reads files outside the analyzed Go source.
-	Repository *RepositoryFacts `json:"-"`
-}
-
-// RepositoryFacts is the repository-artifact layer (spec v2-artifacts): every
-// non-.go project file as an artifact, and the go.mod requires as dependencies.
-type RepositoryFacts struct {
-	// Artifacts is keyed by repo-relative POSIX path.
-	Artifacts map[string]GoArtifact
-	// Dependencies is sorted by module path.
-	Dependencies []GoDependency
-}
-
-// GoArtifact is one non-.go project file.
-type GoArtifact struct {
-	Path       string
-	Format     string
-	Roles      []string
-	SizeBytes  int64
-	SHA256     string
-	Source     string // whole file text, only when --artifact-text is on
-	Extraction string // none | full
-}
-
-// GoDependency is one go.mod require, evidence-tagged by go.sum.
-type GoDependency struct {
-	Name            string
-	Ecosystem       string
-	Spec            string
-	Kind            string
-	Direct          bool
-	LockedVersion   string   // go.sum version of Spec, when both its h1 and /go.mod lines exist
-	LockedIn        string   // path of the go.sum artifact that gave LockedVersion
-	ReplacedBy      string   // go.mod replace target: "<path>@<version>", or a local directory
-	DeclaredIn      string   // path of the go.mod artifact
-	ProvidesImports []string // project import paths that resolve to this module
-	Prov            []string // declared | lockfile
-}
-
-// GoExternalCallee describes a library function or method called from the
-// project. Params exclude the receiver; unnamed parameters are named "_<i>".
-type GoExternalCallee struct {
-	ImportPath string        `json:"import_path"`
-	Sig        string        `json:"signature"` // callee signature without the "<importpath>." prefix
-	Name       string        `json:"name"`
-	Params     []GoParameter `json:"parameters"`
-	ReturnType string        `json:"return_type,omitempty"`
-	// Receiver is the method receiver (nil for a plain function): named by the
-	// receiver variable, or "_recv" when unnamed or "_"; typed by the origin's
-	// receiver type string.
-	Receiver *GoParameter `json:"receiver,omitempty"`
-}
-
-// GoEntrypoint marks a callable as a framework entry point.
-type GoEntrypoint struct {
-	Signature       string            `json:"signature"`
-	Framework       string            `json:"framework"`
-	DetectionSource string            `json:"detection_source"`
-	Tags            map[string]string `json:"tags"`
+// Dependency is one declared module requirement from go.mod. Its package is
+// pkg:<ecosystem>/<name>, version-less; the version lives on the record.
+type Dependency struct {
+	Name            string   `json:"name"`
+	Ecosystem       string   `json:"ecosystem"` // always "golang"
+	Spec            string   `json:"spec"`      // version required by go.mod
+	Kind            string   `json:"kind"`      // always "runtime" (go.mod has no dev/optional split)
+	Direct          bool     `json:"direct"`    // false for `// indirect`
+	LockedVersion   string   `json:"locked_version,omitempty"`
+	LockedIn        string   `json:"locked_in,omitempty"`   // the go.sum artifact id that gave locked_version
+	ReplacedBy      string   `json:"replaced_by,omitempty"` // go.mod replace target: "<path>@<version>", or a local directory
+	DeclaredIn      string   `json:"declared_in"`           // the go.mod artifact id
+	ProvidesImports []string `json:"provides_imports,omitempty"`
+	Prov            []string `json:"prov"` // declared | lockfile
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // ---- a hermetic two-package source for access-path and def/use tests ----
@@ -274,7 +274,7 @@ func (fx *duFixture) keyAt(t *testing.T, sub string, delta int) string {
 		t.Fatalf("no %q in duSrc", sub)
 	}
 	p := fx.fset.Position(fx.fset.File(fx.file.Pos()).Pos(off + delta))
-	return v2.LocalID(p.Line, p.Column)
+	return schema.LocalID(p.Line, p.Column)
 }
 
 func TestPathOf_KLimit(t *testing.T) {

@@ -71,7 +71,7 @@ A/B/C ─► D (Neo4j relabel) ─► SDK v2 model remap ─► pin SDK→analyz
   signatures (nondeterministic, dropped edges) and the Neo4j `--eager` purge failing on
   Neo4j 5.x. The release tag is the user's decision.
 - **Release B — L4 (`-a 4`, SDG).** Implemented on `feat/l4-sdg`
-  (spec `docs/design/specs/v2-l3-l4-dataflow.md` Phase 2). It adds:
+  (spec `docs/design/specs/l3-l4-dataflow.md` Phase 2). It adds:
   - VTA dispatch over `go/ssa`;
   - formal/actual vertices, `param_in`/`param_out`, call-site `summary` edges and port-wiring
     `ddg`;

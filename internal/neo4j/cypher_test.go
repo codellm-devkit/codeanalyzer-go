@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // M4 gate: the snapshot writer. The DDL + scoped wipe + batched node/edge MERGE
@@ -235,7 +235,7 @@ func TestWriteCypher_FailureLeavesOutput(t *testing.T) {
 // TestWriteCypher_Deterministic: writing the snapshot twice for the same input
 // gives byte-identical files (module key order plus each builder's sort).
 func TestWriteCypher_Deterministic(t *testing.T) {
-	for name, a := range map[string]*v2.Analysis{
+	for name, a := range map[string]*schema.Analysis{
 		"multipackage L2": buildMultipackageL2(t),
 		"dataflow L4":     buildDataflowL4(t),
 		"chi L4":          buildFixtureL4(t, "chi"),

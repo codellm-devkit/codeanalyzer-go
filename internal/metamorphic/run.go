@@ -8,18 +8,18 @@ package metamorphic
 
 import (
 	"fmt"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"io"
 	"path/filepath"
 	"sort"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // AppName is the --app-name every run uses, so both sides of a relation
@@ -36,7 +36,7 @@ type Run struct {
 // Analyze runs the analyzer pipeline over dir at level (3 or 4) the way
 // core.Analyzer.Analyze does — symbol table, call graph, pass pipeline,
 // dataflow, and at level 4 sdg.Run with its call-graph additions — minus
-// `go mod download` (the inputs are already materialized), and emits the v2
+// `go mod download` (the inputs are already materialized), and emits the
 // payload. targets is --target-files (absolute paths); nil is a full run.
 // Test files are skipped (the CLI default).
 func Analyze(dir string, level int, targets []string) (*Run, error) {
@@ -53,7 +53,7 @@ func Analyze(dir string, level int, targets []string) (*Run, error) {
 	}
 	sort.Strings(errs)
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: cg.Build(st), Externals: cg.Externals(), Entrypoints: map[string][]schema.GoEntrypoint{}}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: cg.Build(st), Externals: cg.Externals(), Entrypoints: map[string][]model.GoEntrypoint{}}
 	app.Externals = cg.Externals()
 	if err := analysis.RunPipeline(app, analysis.AnalysisContext{ProjectDir: dir}); err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func Analyze(dir string, level int, targets []string) (*Run, error) {
 	// so a large app's tree never exists in memory at once.
 	pr, pw := io.Pipe()
 	go func() {
-		pw.CloseWithError(v2emit.EmitTo(pw, app, func() v2.Identity { i, _ := v2.ResolveIdentity(AppName, nil); return i }(), dir, level, "metamorphic", k, res, l4))
+		pw.CloseWithError(emit.EmitTo(pw, app, func() schema.Identity { i, _ := schema.ResolveIdentity(AppName, nil); return i }(), dir, level, "metamorphic", k, res, l4))
 	}()
 	v, err := Collect(pr)
 	pr.CloseWithError(err)

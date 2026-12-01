@@ -3,7 +3,7 @@ package neo4j
 import (
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // The streaming push stages a row with the module that owns it. A cross-file
@@ -22,7 +22,7 @@ var xfLayouts = []struct {
 	{"declaring file before receiver", "z.go"},
 }
 
-func xfAnalysis(t *testing.T, typeFile, method string) *v2.Analysis {
+func xfAnalysis(t *testing.T, typeFile, method string) *schema.Analysis {
 	t.Helper()
 	return analyzeXF(t, map[string]string{
 		"go.mod": xfMod,
@@ -55,7 +55,7 @@ func TestStreamPush_LazyFollowsDeclaringFile(t *testing.T) {
 			for m, ns := range byModule {
 				stored[m] = moduleHash(ns)
 			}
-			push := func(t *testing.T, a *v2.Analysis) map[string]bool {
+			push := func(t *testing.T, a *schema.Analysis) map[string]bool {
 				t.Helper()
 				hashes := map[string]string{}
 				for m, h := range stored {
@@ -87,7 +87,7 @@ func TestStreamPush_LazyFollowsDeclaringFile(t *testing.T) {
 	}
 }
 
-func pushStream(t *testing.T, db *fakeDB, a *v2.Analysis, cfg BoltConfig) {
+func pushStream(t *testing.T, db *fakeDB, a *schema.Analysis, cfg BoltConfig) {
 	t.Helper()
 	if _, _, err := streamGraph(treeSource(a), newBoltWriter(t.Context(), db, a.Application.ID, cfg)); err != nil {
 		t.Fatal(err)

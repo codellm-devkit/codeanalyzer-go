@@ -3,7 +3,7 @@ package dataflow_test
 import (
 	"bytes"
 	"encoding/json"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"go/ast"
 	"go/importer"
 	"go/parser"
@@ -18,10 +18,10 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -40,7 +40,7 @@ func TestRun_JobsDeterminism(t *testing.T) {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	units := b.L3Units(st)
 	if len(units) < 100 {
 		t.Fatalf("chi yields only %d L3 units", len(units))
@@ -51,8 +51,8 @@ func TestRun_JobsDeterminism(t *testing.T) {
 		if len(l3) != len(units) {
 			t.Errorf("-j %d: %d results for %d units", jobs, len(l3), len(units))
 		}
-		data, err := json.Marshal(v2emit.Emit(app, func() v2.Identity {
-			i, e := v2.ResolveIdentity("chi", nil)
+		data, err := json.Marshal(emit.Emit(app, func() schema.Identity {
+			i, e := schema.ResolveIdentity("chi", nil)
 			if e != nil {
 				panic(e)
 			}
@@ -413,11 +413,11 @@ func TestResult_ReleaseDropsASTs(t *testing.T) {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	out := dataflow.Run(b.Fset(), b.L3Units(st), 3, 4)
 	emit := func() []byte {
-		data, err := json.Marshal(v2emit.Emit(app, func() v2.Identity {
-			i, e := v2.ResolveIdentity("dataflow", nil)
+		data, err := json.Marshal(emit.Emit(app, func() schema.Identity {
+			i, e := schema.ResolveIdentity("dataflow", nil)
 			if e != nil {
 				panic(e)
 			}

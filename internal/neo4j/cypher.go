@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // Milestone M4: the snapshot writer. RenderCypher turns a GraphRows bag into a
@@ -69,7 +69,7 @@ func validateIdentity(rows GraphRows, appID string) error {
 			if !ok {
 				return fmt.Errorf("missing identity_namespace")
 			}
-			identity, err := v2.ResolveIdentity(name, &ns)
+			identity, err := schema.ResolveIdentity(name, &ns)
 			if err != nil {
 				return err
 			}

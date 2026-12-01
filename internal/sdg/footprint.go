@@ -12,7 +12,7 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/astwalk"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -139,7 +139,7 @@ func callGraph(in Input, d *dispatch) ([]Target, map[Target][]Target) {
 		u := Target{Callable: site.unit}
 		callees[u] = append(callees[u], ts...)
 	}
-	l2 := map[dataflow.L3Key][]schema.GoCallEdge{}
+	l2 := map[dataflow.L3Key][]model.GoCallEdge{}
 	for _, e := range in.CallGraph {
 		k := dataflow.L3Key{Path: e.SourcePath, Signature: e.Source}
 		l2[k] = append(l2[k], e)
@@ -695,8 +695,8 @@ type formalIndex struct {
 	in        Input
 	units     map[dataflow.L3Key]dataflow.Unit
 	decls     map[dataflow.L3Key]*types.Func // project funcs and methods by (declaring file, signature)
-	strs      map[dataflow.L3Key]schema.GoCallable
-	ext       map[string]schema.GoExternalCallee
+	strs      map[dataflow.L3Key]model.GoCallable
+	ext       map[string]model.GoExternalCallee
 	pkgByPath map[string]*types.Package
 }
 
@@ -705,8 +705,8 @@ func newFormalIndex(in Input, d *dispatch) *formalIndex {
 		in:        in,
 		units:     make(map[dataflow.L3Key]dataflow.Unit, len(in.Units)),
 		decls:     map[dataflow.L3Key]*types.Func{},
-		strs:      map[dataflow.L3Key]schema.GoCallable{},
-		ext:       map[string]schema.GoExternalCallee{},
+		strs:      map[dataflow.L3Key]model.GoCallable{},
+		ext:       map[string]model.GoExternalCallee{},
 		pkgByPath: map[string]*types.Package{},
 	}
 	for _, u := range in.Units {
@@ -718,8 +718,8 @@ func newFormalIndex(in Input, d *dispatch) *formalIndex {
 	for sig, e := range d.newExt {
 		x.ext[sig] = e
 	}
-	var walk func(path string, c schema.GoCallable)
-	walk = func(path string, c schema.GoCallable) {
+	var walk func(path string, c model.GoCallable)
+	walk = func(path string, c model.GoCallable) {
 		x.strs[dataflow.L3Key{Path: path, Signature: c.Signature}] = c
 		for _, ic := range c.InnerCallables {
 			walk(ic.Path, ic)
@@ -840,7 +840,7 @@ func (x *formalIndex) external(sig string) []formal {
 
 // libraryFunc looks up e's *types.Func: a function of its package's scope,
 // or a method (Sig "Type.Method") of a type it declares.
-func (x *formalIndex) libraryFunc(e schema.GoExternalCallee) *types.Func {
+func (x *formalIndex) libraryFunc(e model.GoExternalCallee) *types.Func {
 	pkg := x.pkgByPath[e.ImportPath]
 	if pkg == nil {
 		return nil

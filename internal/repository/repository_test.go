@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 // writeTree creates the files under root (path → content). A NUL in content
@@ -25,12 +25,12 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 }
 
 // appWithImports is a symbol-table stub carrying the given import paths in one file.
-func appWithImports(paths ...string) *schema.GoApplication {
-	imps := make([]schema.GoImport, 0, len(paths))
+func appWithImports(paths ...string) *model.GoApplication {
+	imps := make([]model.GoImport, 0, len(paths))
 	for _, p := range paths {
-		imps = append(imps, schema.GoImport{Module: p})
+		imps = append(imps, model.GoImport{Module: p})
 	}
-	return &schema.GoApplication{SymbolTable: map[string]schema.GoFile{"main.go": {Imports: imps}}}
+	return &model.GoApplication{SymbolTable: map[string]model.GoFile{"main.go": {Imports: imps}}}
 }
 
 const goMod = `module example.com/app
@@ -69,7 +69,7 @@ func TestFacts_DependenciesLocksAndImports(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []schema.GoDependency{
+	want := []model.GoDependency{
 		{Name: "cloud.google.com/go", Ecosystem: "golang", Spec: "v0.1.0", Kind: "runtime", Direct: true,
 			DeclaredIn: "go.mod", ProvidesImports: []string{"cloud.google.com/go/storage"}, Prov: []string{"declared"}},
 		{Name: "cloud.google.com/go/auth", Ecosystem: "golang", Spec: "v0.2.0", Kind: "runtime", Direct: true,
@@ -105,7 +105,7 @@ func TestFacts_ArtifactsClassifiedAndSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]schema.GoArtifact{}
+	got := map[string]model.GoArtifact{}
 	for p, a := range facts.Artifacts {
 		got[p] = a
 	}

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 // findCallableByName searches all functions and methods in a GoFile by short name.
-func findCallableByName(f schema.GoFile, name string) *schema.GoCallable {
+func findCallableByName(f model.GoFile, name string) *model.GoCallable {
 	for _, c := range f.Functions {
 		if c.Name == name {
 			c := c
@@ -292,7 +292,7 @@ func TestRealistic_LocalVariablesHaveType(t *testing.T) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-func edgeTargets(app *schema.GoApplication) []string {
+func edgeTargets(app *model.GoApplication) []string {
 	out := make([]string, 0, len(app.CallGraph))
 	for _, e := range app.CallGraph {
 		out = append(out, e.Target)

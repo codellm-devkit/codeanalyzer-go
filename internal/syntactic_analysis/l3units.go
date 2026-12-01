@@ -7,8 +7,8 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/astwalk"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -27,13 +27,13 @@ import (
 //     recurses per literal, so walking the same way pairs each literal with
 //     InnerCallables[name]. Its start line is checked too. Its key's Path is
 //     the enclosing callable's declaring file.
-//   - Calls is v2.CallBodyKeys over the callable's L1 call sites, the exact
+//   - Calls is schema.CallBodyKeys over the callable's L1 call sites, the exact
 //     keys the L1 emitter writes, each with its site's Lparen.
 //
 // A mismatch (which would mean the walk drifted from L1's) is logged and the
 // callable is left at L1.
-func (b *SymbolTableBuilder) L3Units(symbolTable map[string]schema.GoFile) []dataflow.Unit {
-	byKey := map[dataflow.L3Key]schema.GoCallable{}
+func (b *SymbolTableBuilder) L3Units(symbolTable map[string]model.GoFile) []dataflow.Unit {
+	byKey := map[dataflow.L3Key]model.GoCallable{}
 	for _, f := range symbolTable {
 		for _, c := range f.Functions {
 			byKey[dataflow.L3Key{Path: c.Path, Signature: c.Signature}] = c
@@ -93,7 +93,7 @@ func (b *SymbolTableBuilder) L3Units(symbolTable map[string]schema.GoFile) []dat
 
 // closureUnits appends a unit for every function literal of body, walking
 // astwalk.Literals as buildInnerCallables does.
-func (b *SymbolTableBuilder) closureUnits(units []dataflow.Unit, path string, body *ast.BlockStmt, outer schema.GoCallable, info *types.Info) []dataflow.Unit {
+func (b *SymbolTableBuilder) closureUnits(units []dataflow.Unit, path string, body *ast.BlockStmt, outer model.GoCallable, info *types.Info) []dataflow.Unit {
 	for _, l := range astwalk.Literals(body) {
 		ic, ok := outer.InnerCallables[l.Name]
 		if !ok || ic.StartLine != b.position(l.Lit.Pos()).Line {
@@ -106,12 +106,12 @@ func (b *SymbolTableBuilder) closureUnits(units []dataflow.Unit, path string, bo
 	return units
 }
 
-func unit(key dataflow.L3Key, fn ast.Node, info *types.Info, c schema.GoCallable) dataflow.Unit {
+func unit(key dataflow.L3Key, fn ast.Node, info *types.Info, c model.GoCallable) dataflow.Unit {
 	pos := make([][2]int, len(c.CallSites))
 	for i, cs := range c.CallSites {
 		pos[i] = [2]int{cs.StartLine, cs.StartColumn}
 	}
-	keys := v2.CallBodyKeys(pos)
+	keys := schema.CallBodyKeys(pos)
 	calls := make([]dataflow.UnitCall, len(c.CallSites))
 	for i, cs := range c.CallSites {
 		calls[i] = dataflow.UnitCall{Key: keys[i], Lparen: cs.Lparen}

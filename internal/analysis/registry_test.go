@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 )
 
 // stubPass is a minimal AnalysisPass for testing orderPasses.
@@ -19,10 +19,10 @@ type stubPass struct {
 	requires []string
 }
 
-func (s *stubPass) Name() string     { return s.name }
+func (s *stubPass) Name() string       { return s.name }
 func (s *stubPass) Provides() []string { return s.provides }
 func (s *stubPass) Requires() []string { return s.requires }
-func (s *stubPass) Run(_ *schema.GoApplication, _ AnalysisContext) (AnalysisResult, error) {
+func (s *stubPass) Run(_ *model.GoApplication, _ AnalysisContext) (AnalysisResult, error) {
 	return AnalysisResult{}, nil
 }
 
@@ -117,9 +117,9 @@ func TestRunPipeline_EmptyRegistry(t *testing.T) {
 	registeredPasses = nil
 	defer func() { registeredPasses = old }()
 
-	app := &schema.GoApplication{
-		Entrypoints: map[string][]schema.GoEntrypoint{},
-		CallGraph:   []schema.GoCallEdge{},
+	app := &model.GoApplication{
+		Entrypoints: map[string][]model.GoEntrypoint{},
+		CallGraph:   []model.GoCallEdge{},
 	}
 	if err := RunPipeline(app, AnalysisContext{}); err != nil {
 		t.Fatalf("RunPipeline with empty registry: %v", err)

@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 )
 
 // M3 gate: the pure projector. These project the multipackage fixture at L2
@@ -23,8 +23,8 @@ import (
 // and the Go-specific shapes.
 
 // buildMultipackageL2 builds the fixture through the real symbol-table builder
-// and resolver and emits the v2 L2 analysis — the input to Project.
-func buildMultipackageL2(t *testing.T) *v2.Analysis {
+// and resolver and emits the L2 analysis — the input to Project.
+func buildMultipackageL2(t *testing.T) *schema.Analysis {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
 	dir, err := filepath.Abs(filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "multipackage"))
@@ -38,9 +38,9 @@ func buildMultipackageL2(t *testing.T) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
-	return v2emit.Emit(app, func() v2.Identity {
-		i, e := v2.ResolveIdentity("multipackage", nil)
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	return emit.Emit(app, func() schema.Identity {
+		i, e := schema.ResolveIdentity("multipackage", nil)
 		if e != nil {
 			panic(e)
 		}
@@ -51,7 +51,7 @@ func buildMultipackageL2(t *testing.T) *v2.Analysis {
 func TestProject_NoDanglingEndpoints(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		a    func(*testing.T) *v2.Analysis
+		a    func(*testing.T) *schema.Analysis
 	}{
 		{"multipackage L2", buildMultipackageL2},
 		{"dataflow L4", buildDataflowL4},
@@ -189,7 +189,7 @@ func hasLabel(n NodeRow, label string) bool {
 func TestProject_ExternalGhostCarriesSignature(t *testing.T) {
 	a := buildMultipackageL2(t)
 	rows := Project(a)
-	ext := v2.ExternalID(a.Application.ID, "fmt", "Println")
+	ext := schema.ExternalID(a.Application.ID, "fmt", "Println")
 
 	var ghost *NodeRow
 	for i, n := range rows.Nodes {
@@ -223,14 +223,14 @@ func TestProject_ExternalGhostCarriesSignature(t *testing.T) {
 // ─── L3 overlay ──────────────────────────────────────────────────────────────
 
 // buildDataflowL3 builds testdata/dataflow through the real -a 3 wiring (symbol
-// table, resolver, dataflow driver) and emits the v2 L3 analysis.
-func buildDataflowL3(t *testing.T) *v2.Analysis {
+// table, resolver, dataflow driver) and emits the L3 analysis.
+func buildDataflowL3(t *testing.T) *schema.Analysis {
 	t.Helper()
 	return buildDataflowAt(t, 3)
 }
 
 // buildDataflowAt is buildDataflowL3 at level 2 or 3 (no dataflow below 3).
-func buildDataflowAt(t *testing.T, level int) *v2.Analysis {
+func buildDataflowAt(t *testing.T, level int) *schema.Analysis {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
 	dir, err := filepath.Abs(filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "dataflow"))
@@ -244,10 +244,10 @@ func buildDataflowAt(t *testing.T, level int) *v2.Analysis {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	if level < 3 {
-		return v2emit.Emit(app, func() v2.Identity {
-			i, e := v2.ResolveIdentity("dataflow", nil)
+		return emit.Emit(app, func() schema.Identity {
+			i, e := schema.ResolveIdentity("dataflow", nil)
 			if e != nil {
 				panic(e)
 			}
@@ -255,8 +255,8 @@ func buildDataflowAt(t *testing.T, level int) *v2.Analysis {
 		}(), dir, level, "neo4j-gate", 3, nil, nil)
 	}
 	res := dataflow.Run(b.Fset(), b.L3Units(st), 3, 4)
-	return v2emit.Emit(app, func() v2.Identity {
-		i, e := v2.ResolveIdentity("dataflow", nil)
+	return emit.Emit(app, func() schema.Identity {
+		i, e := schema.ResolveIdentity("dataflow", nil)
 		if e != nil {
 			panic(e)
 		}
@@ -265,9 +265,9 @@ func buildDataflowAt(t *testing.T, level int) *v2.Analysis {
 }
 
 // walkCallables visits every callable (methods and nested closures included).
-func walkCallables(a *v2.Analysis, visit func(c v2.Callable)) {
-	var walk func(c v2.Callable)
-	walk = func(c v2.Callable) {
+func walkCallables(a *schema.Analysis, visit func(c schema.Callable)) {
+	var walk func(c schema.Callable)
+	walk = func(c schema.Callable) {
 		visit(c)
 		for _, in := range c.Callables {
 			walk(in)
@@ -302,7 +302,7 @@ func TestProject_L3CountsMatchJSON(t *testing.T) {
 	rows := Project(a)
 
 	var cfg, cdg, ddg, body int
-	walkCallables(a, func(c v2.Callable) {
+	walkCallables(a, func(c schema.Callable) {
 		cfg += len(c.Cfg)
 		cdg += len(c.Cdg)
 		ddg += len(c.Ddg)
@@ -378,7 +378,7 @@ func TestProject_SyntheticBodyNodes(t *testing.T) {
 		}
 	}
 	checked := 0
-	walkCallables(a, func(c v2.Callable) {
+	walkCallables(a, func(c schema.Callable) {
 		for _, tag := range []string{"@entry", "@exit"} {
 			if _, ok := c.Body[tag]; !ok {
 				continue
@@ -406,30 +406,30 @@ func TestProject_SyntheticBodyNodes(t *testing.T) {
 	}
 }
 
-func overlayFixture() *v2.Analysis {
+func overlayFixture() *schema.Analysis {
 	const app = "can://go/x"
 	const mod = app + "/a.go"
 	const fn = mod + "/f()"
-	return &v2.Analysis{
-		SchemaVersion: v2.SchemaVersion, Language: v2.Language, MaxLevel: 3,
-		Application: v2.Application{
+	return &schema.Analysis{
+		SchemaVersion: schema.SchemaVersion, Language: schema.Language, MaxLevel: 3,
+		Application: schema.Application{
 			ID: app,
-			SymbolTable: map[string]v2.Module{"a.go": {
+			SymbolTable: map[string]schema.Module{"a.go": {
 				ID: mod,
-				Functions: map[string]v2.Callable{"f()": {
+				Functions: map[string]schema.Callable{"f()": {
 					ID: fn,
-					Body: map[string]v2.BodyNode{
+					Body: map[string]schema.BodyNode{
 						"@entry": {Kind: "entry", ID: fn + "@entry"},
-						"3:2":    {Kind: "branch", ID: fn + "@3:2", Span: v2.Span{Start: [2]int{3, 2}, End: [2]int{3, 9}, Bytes: [2]int{10, 17}}},
-						"4:3":    {Kind: "call", ID: fn + "@4:3", Parent: "3:2", Span: v2.Span{Start: [2]int{4, 3}, End: [2]int{4, 9}, Bytes: [2]int{20, 26}}},
+						"3:2":    {Kind: "branch", ID: fn + "@3:2", Span: schema.Span{Start: [2]int{3, 2}, End: [2]int{3, 9}, Bytes: [2]int{10, 17}}},
+						"4:3":    {Kind: "call", ID: fn + "@4:3", Parent: "3:2", Span: schema.Span{Start: [2]int{4, 3}, End: [2]int{4, 9}, Bytes: [2]int{20, 26}}},
 						"@exit":  {Kind: "exit", ID: fn + "@exit"},
 					},
-					Cfg: []v2.CfgEdge{
+					Cfg: []schema.CfgEdge{
 						{Src: "3:2", Dst: "4:3", Kind: "true"},
 						{Src: "3:2", Dst: "4:3", Kind: "exception"},
 					},
-					Cdg: []v2.CdgEdge{{Src: "3:2", Dst: "4:3"}},
-					Ddg: []v2.DdgEdge{
+					Cdg: []schema.CdgEdge{{Src: "3:2", Dst: "4:3"}},
+					Ddg: []schema.DdgEdge{
 						{Src: "@entry", Dst: "4:3", Var: "x", Prov: []string{"ssa"}},
 						{Src: "@entry", Dst: "4:3", Var: "x", Prov: []string{"ssa", "points-to"}},
 						{Src: "@entry", Dst: "4:3", Var: "y", Prov: []string{"ssa"}},
@@ -509,7 +509,7 @@ func TestProject_BodyNodeCallNodeAndVar(t *testing.T) {
 
 // TestProject_CallNodeResolvesWithinOwner (I6): on the real -a 3 fixture every
 // call_node is a local key that, resolved against the owning callable (the
-// GO_HAS_BODY_NODE source) with v2.GlobalOrdinal, names a projected body node
+// GO_HAS_BODY_NODE source) with schema.GlobalOrdinal, names a projected body node
 // of that same callable — no dangling call_node.
 func TestProject_CallNodeResolvesWithinOwner(t *testing.T) {
 	rows := Project(buildDataflowL3(t))
@@ -533,7 +533,7 @@ func TestProject_CallNodeResolvesWithinOwner(t *testing.T) {
 			t.Errorf("%s: call_node %v is not a local key", n.Value, cn)
 			continue
 		}
-		parent := v2.GlobalOrdinal(owner[n.Value], local)
+		parent := schema.GlobalOrdinal(owner[n.Value], local)
 		if owner[parent] != owner[n.Value] || owner[n.Value] == "" {
 			t.Errorf("%s: call_node %q resolves to %s, not a body node of %s", n.Value, local, parent, owner[n.Value])
 		}
@@ -546,10 +546,10 @@ func TestProject_CallNodeResolvesWithinOwner(t *testing.T) {
 
 // ─── L4 overlay ──────────────────────────────────────────────────────────────
 
-// l4Inputs are the arguments v2emit.Emit and v2emit.Open take for a fixture at -a 4.
+// l4Inputs are the arguments emit.Emit and emit.Open take for a fixture at -a 4.
 type l4Inputs struct {
-	app      *schema.GoApplication
-	identity v2.Identity
+	app      *model.GoApplication
+	identity schema.Identity
 	dir      string
 	l3       map[dataflow.L3Key]dataflow.Result
 	l4       *sdg.Result
@@ -558,7 +558,7 @@ type l4Inputs struct {
 var (
 	l4Mu       sync.Mutex
 	l4InCache  = map[string]*l4Inputs{}
-	l4OutCache = map[string]*v2.Analysis{}
+	l4OutCache = map[string]*schema.Analysis{}
 )
 
 // buildL4Inputs builds testdata/<name> through the real -a 4 wiring (symbol
@@ -583,7 +583,7 @@ func buildL4Inputs(t *testing.T, name string) *l4Inputs {
 	}
 	cg := semantic_analysis.NewCallGraphBuilder(dir, b.Fset(), b.Pkgs())
 	edges := cg.Build(st)
-	app := &schema.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
+	app := &model.GoApplication{SymbolTable: st, CallGraph: edges, Externals: cg.Externals()}
 	units := b.L3Units(st)
 	res := dataflow.RunWithSideTables(b.Fset(), units, 3, 4)
 	l4 := sdg.Run(sdg.Input{
@@ -591,7 +591,7 @@ func buildL4Inputs(t *testing.T, name string) *l4Inputs {
 		Externals: app.Externals, CallGraph: app.CallGraph, Units: units, L3: res, K: 3, Jobs: 4,
 	})
 	l4.ApplyTo(app)
-	identity, err := v2.ResolveIdentity(name, nil)
+	identity, err := schema.ResolveIdentity(name, nil)
 	if err != nil {
 		t.Fatalf("%s: identity: %v", name, err)
 	}
@@ -602,7 +602,7 @@ func buildL4Inputs(t *testing.T, name string) *l4Inputs {
 
 // buildFixtureL4 emits testdata/<name> at -a 4. Built once per name: the
 // projection never mutates it.
-func buildFixtureL4(t *testing.T, name string) *v2.Analysis {
+func buildFixtureL4(t *testing.T, name string) *schema.Analysis {
 	t.Helper()
 	in := buildL4Inputs(t, name)
 	l4Mu.Lock()
@@ -610,13 +610,13 @@ func buildFixtureL4(t *testing.T, name string) *v2.Analysis {
 	if a, ok := l4OutCache[name]; ok {
 		return a
 	}
-	a := v2emit.Emit(in.app, in.identity, in.dir, 4, "neo4j-gate", 3, in.l3, in.l4)
+	a := emit.Emit(in.app, in.identity, in.dir, 4, "neo4j-gate", 3, in.l3, in.l4)
 	l4OutCache[name] = a
 	return a
 }
 
 // buildDataflowL4 is buildFixtureL4 over testdata/dataflow.
-func buildDataflowL4(t *testing.T) *v2.Analysis {
+func buildDataflowL4(t *testing.T) *schema.Analysis {
 	t.Helper()
 	return buildFixtureL4(t, "dataflow")
 }
@@ -638,7 +638,7 @@ func TestProject_L4CountsMatchJSON(t *testing.T) {
 	a := buildDataflowL4(t)
 	rows := Project(a)
 	var ddg, port, summary, body, vertices int
-	walkCallables(a, func(c v2.Callable) {
+	walkCallables(a, func(c schema.Callable) {
 		ddg += len(c.Ddg)
 		for _, e := range c.Ddg {
 			if strings.Join(e.Prov, ",") != "ssa" {
@@ -711,7 +711,7 @@ func TestProject_L4VertexProps(t *testing.T) {
 	for _, n := range rows.Nodes {
 		byID[n.Labels[0]+"\x00"+n.Value] = n
 	}
-	walkCallables(a, func(c v2.Callable) {
+	walkCallables(a, func(c schema.Callable) {
 		for _, n := range c.Body {
 			if !isVertex(n.Kind) {
 				continue
@@ -772,7 +772,7 @@ func TestProject_L4VertexProps(t *testing.T) {
 func TestProject_DegradedJSONOnApplication(t *testing.T) {
 	a := overlayFixture()
 	a.MaxLevel = 4
-	a.Degraded = []v2.Degraded{
+	a.Degraded = []schema.Degraded{
 		{Code: "no_vta", Detail: "panic: x"},
 		{Code: "range_func", Packages: []string{"example.com/p"}, Callables: []string{"can://go/x/a.go/f()"}},
 	}

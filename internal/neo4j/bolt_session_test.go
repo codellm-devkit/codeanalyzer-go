@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -220,7 +220,7 @@ func pushRows(t *testing.T, db *fakeDB, rows GraphRows, appID string, cfg BoltCo
 // pushPaths runs body once, in a "replay" subtest, with a replay of
 // Project(a) and once, in a "stream" subtest, with a streamGraph push of a's
 // tree.
-func pushPaths(t *testing.T, a *v2.Analysis, body func(t *testing.T, push func(*fakeDB, BoltConfig))) {
+func pushPaths(t *testing.T, a *schema.Analysis, body func(t *testing.T, push func(*fakeDB, BoltConfig))) {
 	t.Helper()
 	rows := Project(a)
 	t.Run("replay", func(t *testing.T) {
@@ -616,7 +616,7 @@ func TestBolt_StreamPushOrder(t *testing.T) {
 	t.Run("lazy", func(t *testing.T) { streamPushOrder(t, a, BoltConfig{}) })
 }
 
-func streamPushOrder(t *testing.T, a *v2.Analysis, cfg BoltConfig) {
+func streamPushOrder(t *testing.T, a *schema.Analysis, cfg BoltConfig) {
 	db := &fakeDB{}
 	w := newBoltWriter(context.Background(), db, a.Application.ID, cfg)
 	if _, _, err := streamGraph(treeSource(a), w); err != nil {

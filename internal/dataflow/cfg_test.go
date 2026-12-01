@@ -18,7 +18,7 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/astwalk"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // Statement keys in testdata/dataflow/flow/flow.go (line:col of each node's
@@ -771,7 +771,7 @@ func gateOne(t *testing.T, name string, nodes []dataflow.Node, es []dataflow.Cfg
 }
 
 // gateCallKeys lists the L1 call node of every call in body in the L1
-// recording order (astwalk.Calls), each keyed as v2.CallBodyKeys assigns it
+// recording order (astwalk.Calls), each keyed as schema.CallBodyKeys assigns it
 // from the call's real (not //line-adjusted) position and carrying its
 // Lparen.
 func gateCallKeys(fset *token.FileSet, body *ast.BlockStmt) []dataflow.UnitCall {
@@ -781,7 +781,7 @@ func gateCallKeys(fset *token.FileSet, body *ast.BlockStmt) []dataflow.UnitCall 
 		p := fset.PositionFor(c.Expr.Pos(), false)
 		pos[i] = [2]int{p.Line, p.Column}
 	}
-	keys := v2.CallBodyKeys(pos)
+	keys := schema.CallBodyKeys(pos)
 	out := make([]dataflow.UnitCall, len(calls))
 	for i, c := range calls {
 		out[i] = dataflow.UnitCall{Key: keys[i], Lparen: c.Expr.Lparen}

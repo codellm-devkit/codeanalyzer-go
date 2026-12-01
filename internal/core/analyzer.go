@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"io"
 	"io/fs"
 	"math/rand/v2"
@@ -31,13 +31,13 @@ import (
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/dataflow"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/model"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/options"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/repository"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/sdg"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/semantic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
-	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/v2emit"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis/emit"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
 
@@ -49,17 +49,17 @@ type Analyzer struct {
 	// of it, so no application's cache is recorded as a project artifact.
 	cacheRoot string
 	// l3 is the Phase 5 side table (nil below L3). It stays off
-	// schema.GoApplication: schema must not depend on dataflow, and the
-	// cached v1 model has no L3 facts.
+	// model.GoApplication: the model must not depend on dataflow, and the
+	// cached model has no L3 facts.
 	l3 map[dataflow.L3Key]dataflow.Result
 	// l4 is the Phase 6 result (nil below L4). Pass it to RenderJSON /
-	// WriteOutput / v2emit.Emit with L3().
+	// WriteOutput / emit.Emit with L3().
 	l4 *sdg.Result
 }
 
 // L3 returns the dataflow side table of the last Analyze run: one result per
 // callable with a body, keyed by (declaring file, signature). Nil below
-// level 3. Pass it to RenderJSON / WriteOutput / v2emit.Emit.
+// level 3. Pass it to RenderJSON / WriteOutput / emit.Emit.
 func (a *Analyzer) L3() map[dataflow.L3Key]dataflow.Result { return a.l3 }
 
 // L4 returns the SDG result of the last Analyze run. Nil below level 4.
@@ -75,16 +75,16 @@ func KLimit(opts options.AnalysisOptions) int {
 }
 
 // resolveIdentity preserves the default input basename for programmatic callers.
-func resolveIdentity(opts options.AnalysisOptions) (v2.Identity, error) {
+func resolveIdentity(opts options.AnalysisOptions) (schema.Identity, error) {
 	name := opts.AppName
 	if name == "" {
 		root, err := filepath.Abs(opts.InputPath)
 		if err != nil {
-			return v2.Identity{}, err
+			return schema.Identity{}, err
 		}
 		name = filepath.Base(filepath.Clean(root))
 	}
-	return v2.ResolveIdentity(name, opts.Namespace)
+	return schema.ResolveIdentity(name, opts.Namespace)
 }
 
 // New creates an Analyzer with a cache isolated by canonical application identity.
@@ -100,7 +100,7 @@ func New(opts options.AnalysisOptions) *Analyzer {
 }
 
 // Analyze runs the full analysis pipeline and returns a GoApplication.
-func (a *Analyzer) Analyze() (*schema.GoApplication, error) {
+func (a *Analyzer) Analyze() (*model.GoApplication, error) {
 	app, err := a.analyze()
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func (a *Analyzer) Analyze() (*schema.GoApplication, error) {
 	return app, nil
 }
 
-func (a *Analyzer) analyze() (*schema.GoApplication, error) {
+func (a *Analyzer) analyze() (*model.GoApplication, error) {
 	if _, err := resolveIdentity(a.opts); err != nil {
 		return nil, err
 	}
@@ -170,10 +170,10 @@ func (a *Analyzer) analyze() (*schema.GoApplication, error) {
 	}
 	utils.Info("symbol table: %d files", len(symbolTable))
 
-	app := &schema.GoApplication{
+	app := &model.GoApplication{
 		SymbolTable: symbolTable,
-		CallGraph:   []schema.GoCallEdge{},
-		Entrypoints: map[string][]schema.GoEntrypoint{},
+		CallGraph:   []model.GoCallEdge{},
+		Entrypoints: map[string][]model.GoEntrypoint{},
 	}
 
 	if a.opts.Level < options.LevelCallGraph {
@@ -312,7 +312,7 @@ func (a *Analyzer) materialize() error {
 }
 
 // finalizeAndCache caches the application and returns it.
-func (a *Analyzer) finalizeAndCache(app *schema.GoApplication) (*schema.GoApplication, error) {
+func (a *Analyzer) finalizeAndCache(app *model.GoApplication) (*model.GoApplication, error) {
 	if a.opts.CacheDir != "" {
 		_ = a.saveCache(app)
 	}
@@ -320,9 +320,9 @@ func (a *Analyzer) finalizeAndCache(app *schema.GoApplication) (*schema.GoApplic
 }
 
 // saveCache persists the application to cache as analysis_cache.json, in the
-// internal v1 shape. Nothing reads it back: it is a debugging aid, not an
-// input, so a v1 shape change (e.g. closures gaining path) affects nothing.
-func (a *Analyzer) saveCache(app *schema.GoApplication) error {
+// internal model's shape. Nothing reads it back: it is a debugging aid, not an
+// input, so a model shape change (e.g. closures gaining path) affects nothing.
+func (a *Analyzer) saveCache(app *model.GoApplication) error {
 	if err := utils.EnsureDir(a.opts.CacheDir); err != nil {
 		return err
 	}
@@ -347,15 +347,15 @@ func checkFormat(opts options.AnalysisOptions) error {
 	}
 }
 
-// RenderJSON serializes the analysis to JSON as the canonical v2 containment
-// tree via the v2emit emitter, as one []byte. It is the reference the
+// RenderJSON serializes the analysis to JSON as the canonical containment
+// tree via the emitter, as one []byte. It is the reference the
 // streaming StreamJSON / WriteOutput paths are byte-identical to; the CLI
 // streams instead, so the document never exists in memory at once.
 //
 // l3 is the Analyzer's L3() side table (nil below level 3) and l4 its L4()
 // result (nil below level 4). At level 3 the envelope carries k_limit =
 // KLimit(opts) whether or not l3 is set.
-func RenderJSON(app *schema.GoApplication, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result, opts options.AnalysisOptions) ([]byte, error) {
+func RenderJSON(app *model.GoApplication, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result, opts options.AnalysisOptions) ([]byte, error) {
 	if err := checkFormat(opts); err != nil {
 		return nil, err
 	}
@@ -363,13 +363,13 @@ func RenderJSON(app *schema.GoApplication, l3 map[dataflow.L3Key]dataflow.Result
 	if err != nil {
 		return nil, err
 	}
-	payload := v2emit.Emit(app, identity, opts.InputPath, int(opts.Level), opts.AnalyzerVersion, KLimit(opts), l3, l4)
+	payload := emit.Emit(app, identity, opts.InputPath, int(opts.Level), opts.AnalyzerVersion, KLimit(opts), l3, l4)
 	return json.Marshal(payload)
 }
 
 // StreamJSON writes the bytes RenderJSON returns to w, emitting and encoding
-// one module at a time (v2emit.EmitTo) through a buffered writer.
-func StreamJSON(w io.Writer, app *schema.GoApplication, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result, opts options.AnalysisOptions) error {
+// one module at a time (emit.EmitTo) through a buffered writer.
+func StreamJSON(w io.Writer, app *model.GoApplication, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result, opts options.AnalysisOptions) error {
 	if err := checkFormat(opts); err != nil {
 		return err
 	}
@@ -378,7 +378,7 @@ func StreamJSON(w io.Writer, app *schema.GoApplication, l3 map[dataflow.L3Key]da
 		return err
 	}
 	bw := bufio.NewWriterSize(w, 1<<20)
-	if err := v2emit.EmitTo(bw, app, identity, opts.InputPath, int(opts.Level), opts.AnalyzerVersion, KLimit(opts), l3, l4); err != nil {
+	if err := emit.EmitTo(bw, app, identity, opts.InputPath, int(opts.Level), opts.AnalyzerVersion, KLimit(opts), l3, l4); err != nil {
 		return err
 	}
 	return bw.Flush()
@@ -387,7 +387,7 @@ func StreamJSON(w io.Writer, app *schema.GoApplication, l3 map[dataflow.L3Key]da
 // WriteOutput streams the analysis to outputDir/analysis.json, or to stdout
 // when outputDir is empty. The file is written beside its destination and
 // renamed into place, so a failed run never leaves a truncated analysis.json.
-func WriteOutput(app *schema.GoApplication, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result, opts options.AnalysisOptions) error {
+func WriteOutput(app *model.GoApplication, l3 map[dataflow.L3Key]dataflow.Result, l4 *sdg.Result, opts options.AnalysisOptions) error {
 	if _, err := resolveIdentity(opts); err != nil {
 		return err
 	}

@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/codellm-devkit/codeanalyzer-go/internal/astwalk"
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 )
 
 // BuildNodes maps a callable body onto its L3 body nodes (spec §4.2) and
@@ -35,7 +35,7 @@ import (
 //     statement gets one only as a label target. Function literal bodies are
 //     skipped: closures are their own callables.
 //
-// calls holds the L1 call nodes: each call-node key (v2.CallBodyKeys over the
+// calls holds the L1 call nodes: each call-node key (schema.CallBodyKeys over the
 // callable's call sites) with the raw CallExpr.Lparen of its site. They are
 // paired with the body's call expressions by Lparen — never by index or by
 // line:col — so their order is irrelevant. A call no entry names gets no call
@@ -43,7 +43,7 @@ import (
 // with an unpaired call rather than build it.
 //
 // Keys: call nodes take their L1 key. Statement nodes take
-// v2.LocalID(line, col) of their anchor; a statement starting with a call
+// schema.LocalID(line, col) of their anchor; a statement starting with a call
 // (`f().x = v`) would collide with the L1 call key, so it takes the next free
 // "/n" suffix instead and the L1 key is never moved.
 //
@@ -290,7 +290,7 @@ func (b *builder) folded(k string, s ast.Stmt) {
 // earlier node) already holds it.
 func (b *builder) add(kind NodeKind, n ast.Node, pos, end token.Pos) string {
 	p := b.fset.PositionFor(pos, false)
-	key := NextFreeKey(v2.LocalID(p.Line, p.Column), b.taken)
+	key := NextFreeKey(schema.LocalID(p.Line, p.Column), b.taken)
 	b.nodes = append(b.nodes, Node{Key: key, Kind: kind, Pos: pos, End: end, Stmt: n})
 	b.keyOf[n] = key
 	return key

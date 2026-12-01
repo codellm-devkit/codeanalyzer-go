@@ -3,8 +3,8 @@
 // emitter writes ("l:c", "l:c/2", "@entry", "@exit"), so the L3 overlay joins
 // the L1 call nodes on one string and never recomposes ids.
 //
-// The package must not import the v1 schema (internal/schema) or the v2 emitter
-// (internal/syntactic_analysis/v2emit): the emitter imports this package.
+// The package must not import the model (internal/model) or the emitter
+// (internal/syntactic_analysis/emit): the emitter imports this package.
 package dataflow
 
 import (

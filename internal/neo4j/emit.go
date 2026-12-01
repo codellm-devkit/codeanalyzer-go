@@ -9,7 +9,7 @@ import (
 )
 
 // Facade between the CLI and the Neo4j backend: EmitSchema (static contract,
-// needs no project) and EmitNeo4j (stream the v2 payload into a graph.cypher
+// needs no project) and EmitNeo4j (stream the payload into a graph.cypher
 // snapshot when no URI is set, or into a live Bolt push when one is).
 
 // GraphFileName is the snapshot script written when no --neo4j-uri is given.

@@ -31,7 +31,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	v2 "github.com/codellm-devkit/codeanalyzer-go/internal/schema/v2"
+	"github.com/codellm-devkit/codeanalyzer-go/internal/schema"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/syntactic_analysis"
 	"github.com/codellm-devkit/codeanalyzer-go/internal/utils"
 )
@@ -46,7 +46,7 @@ type Pos struct {
 }
 
 // Key is p's body key, "line:col".
-func (p Pos) Key() string { return v2.LocalID(p.Line, p.Col) }
+func (p Pos) Key() string { return schema.LocalID(p.Line, p.Col) }
 
 // lineTable holds the offset of each line start of a file.
 type lineTable []int
