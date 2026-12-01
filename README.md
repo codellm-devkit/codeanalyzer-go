@@ -15,7 +15,7 @@
 
 ---
 
-`cango` analyzes a Go module with `go/packages` and `go/types`. It writes the canonical CLDK `analysis.json`, the same shape as the [Python](https://github.com/codellm-devkit/codeanalyzer-python), [TypeScript](https://github.com/codellm-devkit/codeanalyzer-typescript) and [Java](https://github.com/codellm-devkit/codeanalyzer-java) analyzers. It is a single static binary with no runtime dependencies.
+`cango` analyzes a Go module with `go/packages` and `go/types`. It writes the CLDK `analysis.json`, the same shape as the [Python](https://github.com/codellm-devkit/codeanalyzer-python), [TypeScript](https://github.com/codellm-devkit/codeanalyzer-typescript) and [Java](https://github.com/codellm-devkit/codeanalyzer-java) analyzers. It can also write the same analysis as a [Neo4j graph](#neo4j).
 
 ## Install
 
@@ -155,7 +155,7 @@ Every node has a `can://<namespace>/<app>/…` id. `--app-name` (default: the in
 }
 ```
 
-Levels 3 and 4 add `cfg`, `cdg`, `ddg` and `summary` to each callable, and `param_in` / `param_out` to the application. Specs in [`docs/design/specs/`](docs/design/specs/) describe the output. See [`schema-structure.md`](docs/design/specs/schema-structure.md) for the tree, [`go-ids.md`](docs/design/specs/go-ids.md) for ids, and [`l3-l4-dataflow.md`](docs/design/specs/l3-l4-dataflow.md) for levels 3 and 4.
+Levels 3 and 4 add `cfg`, `cdg`, `ddg` and `summary` to each callable, and `param_in` / `param_out` to the application.
 
 ## Neo4j
 
