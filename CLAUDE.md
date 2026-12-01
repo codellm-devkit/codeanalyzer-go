@@ -4,6 +4,11 @@ The Go static-analysis backend for CLDK (`cango`). Emits the canonical CLDK
 `analysis.json`. Parser/resolver/call-graph builder compute the facts; the emission
 layer serializes them into the schema shape.
 
+## Commit messages
+
+Write each commit subject as a plain sentence, with no prefix. Do not use a Conventional Commits type or scope, such as `fix:` or `docs(readme):`.
+For example, write `Cut the README to install, usage, Neo4j, SDK and development`.
+
 ## Schema decisions
 
 Decisions made with the user in the schema design loop
