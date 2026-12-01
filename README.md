@@ -28,8 +28,11 @@ brew install codellm-devkit/homebrew-tap/codeanalyzer-go
 
 # PyPI (the package the CLDK Python SDK uses)
 pip install codeanalyzer-go
+```
 
-# From source (Go 1.26+)
+From source (Go 1.26 or later):
+
+```sh
 go build -o cango ./cmd/codeanalyzer
 ```
 
@@ -48,13 +51,13 @@ docker run -d --name neo4j -p 7474:7474 -p 7687:7687 \
 Push the analysis of a project into it:
 
 ```sh
-NEO4J_URI=bolt://127.0.0.1:7687 NEO4J_PASSWORD=your-password \
-  cango -i ./my-project --emit neo4j
+cango -i ./my-project --emit neo4j \
+  --neo4j-uri bolt://127.0.0.1:7687 --neo4j-password your-password
 ```
 
 Then open <http://localhost:7474> and run a query, for example `MATCH (c:GoCallable) RETURN c.signature LIMIT 25`.
 
-Without `NEO4J_URI`, `cango` writes a Cypher snapshot that you can load later:
+Without `--neo4j-uri`, `cango` writes a Cypher snapshot that you can load later:
 
 ```sh
 cango -i ./my-project --emit neo4j -o ./out    # writes ./out/graph.cypher
