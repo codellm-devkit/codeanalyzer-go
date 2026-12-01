@@ -15,7 +15,7 @@
 
 ---
 
-`cango` analyzes a Go module with `go/packages` and `go/types`. It writes the CLDK `analysis.json`, the same shape as the [Python](https://github.com/codellm-devkit/codeanalyzer-python), [TypeScript](https://github.com/codellm-devkit/codeanalyzer-typescript) and [Java](https://github.com/codellm-devkit/codeanalyzer-java) analyzers. It can also write the same analysis as a [Neo4j graph](#neo4j).
+`cango` builds the symbol table, call graph, and control-flow and data-flow graphs of a Go module, with full type information from `go/types`. It writes them as JSON, in the same shape as the [Python](https://github.com/codellm-devkit/codeanalyzer-python), [TypeScript](https://github.com/codellm-devkit/codeanalyzer-typescript) and [Java](https://github.com/codellm-devkit/codeanalyzer-java) analyzers, or as a [Neo4j graph](#neo4j).
 
 ## Install
 
@@ -33,7 +33,37 @@ pip install codeanalyzer-go
 go build -o cango ./cmd/codeanalyzer
 ```
 
-`cango` type-checks with the `go/types` built into it, so build it with a Go at least as new as the projects you analyze. The release binaries use the latest Go. An older build warns and leaves some callees unresolved.
+> [!NOTE]
+> `cango` type-checks with the `go/types` built into it. Build it with a Go at least as new as the newest Go that your projects need. The release binaries use the latest Go. A build with an older Go warns and leaves some callees unresolved.
+
+## Neo4j
+
+Start Neo4j in Docker:
+
+```sh
+docker run -d --name neo4j -p 7474:7474 -p 7687:7687 \
+  -e NEO4J_AUTH=neo4j/your-password neo4j:5.26-community
+```
+
+Push the analysis of a project into it:
+
+```sh
+NEO4J_URI=bolt://127.0.0.1:7687 NEO4J_PASSWORD=your-password \
+  cango -i ./my-project --emit neo4j
+```
+
+Then open <http://localhost:7474> and run a query, for example `MATCH (c:GoCallable) RETURN c.signature LIMIT 25`.
+
+Without `NEO4J_URI`, `cango` writes a Cypher snapshot that you can load later:
+
+```sh
+cango -i ./my-project --emit neo4j -o ./out    # writes ./out/graph.cypher
+docker exec -i neo4j cypher-shell -u neo4j -p your-password < ./out/graph.cypher
+```
+
+`--emit neo4j` always projects level 4, with the same ids as the JSON output. A snapshot replaces the app's graph when loaded. A Bolt push only adds and updates. Pass `--eager` to rebuild the app's graph and drop stale nodes. Every write stays inside the app's `can://` prefix, so other apps in the same database keep their graphs.
+
+Labels start with `Go` (`:GoType`, `:GoCallable`, …) and relationships with `GO_` (`GO_CALLS`, `GO_DDG`, …). See [`neo4j-projection.md`](docs/design/Neo4j_projection/specs/neo4j-projection.md). [`scripts/load_and_query.sh`](scripts/load_and_query.sh) loads a snapshot and runs sample queries.
 
 ## Usage
 
@@ -157,22 +187,6 @@ Every node has a `can://<namespace>/<app>/…` id. `--app-name` (default: the in
 
 Levels 3 and 4 add `cfg`, `cdg`, `ddg` and `summary` to each callable, and `param_in` / `param_out` to the application.
 
-## Neo4j
-
-`--emit neo4j` projects the same analysis, at level 4, into a Neo4j graph with the same ids:
-
-```sh
-cango -i ./my-project --emit neo4j -o ./out           # writes ./out/graph.cypher
-cypher-shell -u neo4j -p "$NEO4J_PASSWORD" < ./out/graph.cypher
-
-NEO4J_URI=bolt://127.0.0.1:7687 NEO4J_PASSWORD=... \
-  cango -i ./my-project --emit neo4j                  # pushes over Bolt
-```
-
-A snapshot replaces the app's graph when loaded. A Bolt push only adds and updates. Pass `--eager` to rebuild the app's graph and drop stale nodes. Every write stays inside the app's `can://` prefix, so other apps in the same database keep their graphs.
-
-Labels start with `Go` (`:GoType`, `:GoCallable`, …) and relationships with `GO_` (`GO_CALLS`, `GO_DDG`, …). See [`neo4j-projection.md`](docs/design/Neo4j_projection/specs/neo4j-projection.md). [`scripts/load_and_query.sh`](scripts/load_and_query.sh) loads a snapshot and runs sample queries.
-
 ## Python SDK
 
 ```python
@@ -181,7 +195,7 @@ from cldk import CLDK
 analysis = CLDK(language="go").analysis(project_path="/path/to/go/project")
 ```
 
-The SDK finds `codeanalyzer-go` on `PATH`. See [python-sdk](https://github.com/codellm-devkit/python-sdk).
+Go support needs `cldk` 2.1.0 or later. Levels 3 and 4 need `cldk` 2.2.0rc1 or later. The SDK finds `codeanalyzer-go` on `PATH`. See [python-sdk](https://github.com/codellm-devkit/python-sdk).
 
 ## Development
 
