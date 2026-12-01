@@ -134,10 +134,23 @@ var asciiEscapes = func() (t [utf8.RuneSelf]string) {
 	return t
 }()
 
+// invalidUTF8 is how encoding/json writes one invalid UTF-8 byte: Go 1.26
+// escapes it as \ufffd, Go 1.27 writes the character U+FFFD. Asking
+// encoding/json keeps writeJSONString byte-identical to json.Marshal on the Go
+// that builds cango.
+var invalidUTF8 = func() string {
+	b, err := json.Marshal("\xff")
+	if err != nil || len(b) < 2 {
+		return `\ufffd`
+	}
+	return string(b[1 : len(b)-1])
+}()
+
 // writeJSONString writes s as a JSON string, byte for byte as encoding/json
 // writes it with HTML escaping (its default): '<', '>' and '&' as \u003c,
 // \u003e, \u0026; \b \f \n \r \t; other bytes below 0x20 as \u00XX; U+2028
-// and U+2029 escaped; each invalid UTF-8 byte as the character U+FFFD. Runs of plain bytes are written
+// and U+2029 escaped; each invalid UTF-8 byte as U+FFFD, written the way this
+// build's encoding/json writes it (invalidUTF8). Runs of plain bytes are written
 // as they are, so no escaped copy of s is built.
 func writeJSONString(w io.Writer, s string) error {
 	if _, err := io.WriteString(w, `"`); err != nil {
@@ -172,7 +185,7 @@ func writeJSONString(w io.Writer, s string) error {
 		var esc string
 		switch {
 		case r == utf8.RuneError && size == 1:
-			esc = string(utf8.RuneError) // written as the character, not escaped
+			esc = invalidUTF8
 		case r == '\u2028':
 			esc = `\u2028`
 		case r == '\u2029':

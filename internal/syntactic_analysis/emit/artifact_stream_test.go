@@ -14,7 +14,7 @@ import (
 // TestWriteJSONString_EqualsMarshal: the streaming string writer writes the
 // bytes json.Marshal writes for the same string: HTML escaping, \b \f \n \r
 // \t, other control bytes as \u00XX, U+2028 / U+2029, and invalid UTF-8 as
-// \ufffd.
+// U+FFFD in whichever form this Go's encoding/json writes it.
 func TestWriteJSONString_EqualsMarshal(t *testing.T) {
 	cases := []string{
 		"", "plain", `quote " and backslash \`, "<script>&amp;</script>",
