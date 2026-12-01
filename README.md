@@ -46,7 +46,40 @@ cango -i ./my-project -a 4 -o ./out    # + intra- and interprocedural dataflow
 cango -i ./my-project -t pkg/a.go      # only these files (incremental; not at -a 4)
 ```
 
-Run `cango --help` for every flag.
+```text
+$ cango --help
+Usage:
+  cango [flags]
+
+Aliases:
+  cango, codeanalyzer-go
+
+Flags:
+  -a, --analysis-level int      Analysis level: 1=symbol table, 2=+call graph, 3=+intraprocedural cfg/cdg/ddg, 4=+interprocedural SDG (default 1)
+      --app-name string         Application anchor name for can:// ids and Neo4j :Application (default: input dir name)
+      --artifact-text           Capture each text artifact's whole source in the output (default true)
+  -c, --cache-dir string        Cache directory (default: ~/.cldk/go-cache)
+      --eager                   Force clean rebuild (ignore cache)
+      --emit string             Output projection: json|neo4j|schema (default "json")
+  -f, --format string           Output format: json|msgpack (default "json")
+      --graph-field-depth int   Field-path depth bound for L3 dataflow nodes (k limit; applies at -a 3 and -a 4) (default 3)
+  -h, --help                    help for cango
+  -i, --input string            Project root to analyze (required)
+  -j, --jobs int                Worker parallelism (default: CPU cores)
+      --library-models string   JSON file of library stand-in flows overriding the all-to-all default (-a 4 and --emit neo4j only)
+      --namespace string        Identity namespace (default: application name)
+      --neo4j-database string   Neo4j database (env NEO4J_DATABASE, optional)
+      --neo4j-password string   Neo4j password (env NEO4J_PASSWORD, default neo4j)
+      --neo4j-uri string        Live Bolt push target (env NEO4J_URI); omit to write graph.cypher
+      --neo4j-user string       Neo4j username (env NEO4J_USERNAME, default neo4j)
+      --no-artifact-text        Keep the artifact inventory but drop the captured text
+  -o, --output string           Output directory for analysis.json (default: stdout)
+      --skip-tests              Skip *_test.go files (default true)
+      --strict                  Fail non-zero on any L4 degradation (default: degrade and record it)
+  -t, --target-files strings    Restrict analysis to specific files (incremental mode)
+  -v, --verbose count           Verbosity (repeat for more detail)
+      --version                 Print version and exit
+```
 
 | Level | Adds |
 |---|---|
@@ -57,7 +90,72 @@ Run `cango --help` for every flag.
 
 Every node has a `can://<namespace>/<app>/…` id; `--app-name` (default: the input directory's name) and `--namespace` (default: the app name) set the two segments. If level 4 can't build everything, it still writes its output and lists what it skipped in `degraded[]`; `--strict` makes that a non-zero exit.
 
-The output is described in [`docs/design/specs/`](docs/design/specs/): [`schema-structure.md`](docs/design/specs/schema-structure.md) for the tree, [`go-ids.md`](docs/design/specs/go-ids.md) for ids, and [`l3-l4-dataflow.md`](docs/design/specs/l3-l4-dataflow.md) for levels 3 and 4.
+## Output
+
+`cango -i testdata/greeter -a 2`, trimmed (`…` marks what is left out):
+
+```jsonc
+{
+  "schema_version": "2.0.0",
+  "identity_version": 2,
+  "language": "go",
+  "max_level": 2,
+  "analyzer": { "name": "codeanalyzer-go", "version": "0.4.0" },
+  "application": {
+    "id": "can://greeter/greeter",
+    "kind": "application",
+    "name": "greeter",
+    "symbol_table": {
+      "pkg/greeter/greeter.go": {
+        "id": "can://greeter/greeter/go/pkg/greeter/greeter.go",
+        "kind": "module",
+        "package": "greeter",
+        "imports": [{ "name": "fmt", "path": "fmt", … }],
+        "types": {
+          "Greeter": {
+            "id": "can://greeter/greeter/go/pkg/greeter/greeter.go/Greeter",
+            "kind": "struct",
+            "signature": "example.com/greeter/pkg/greeter.Greeter",
+            "fields": { "Prefix": { "kind": "field", "type": "string", … } },
+            "callables": {
+              "example.com/greeter/pkg/greeter.Greeter.Greet": {
+                "id": "can://greeter/greeter/go/pkg/greeter/greeter.go/Greeter/Greet",
+                "kind": "method",
+                "parameters": [{ "name": "name", "type": "string", … }],
+                "return_type": "string",
+                "body": {
+                  "18:9": {
+                    "kind": "call",
+                    "id": "can://greeter/greeter/go/pkg/greeter/greeter.go/Greeter/Greet@18:9",
+                    "callee": "can://greeter/greeter/@external/fmt/Sprintf",
+                    "span": { "start": [18, 9], "end": [18, 47], "bytes": [393, 431] },
+                    "start_line": 18, "end_line": 18
+                  }
+                },
+                …
+              }
+            }
+          }
+        },
+        "functions": { "example.com/greeter/pkg/greeter.New": { … } },
+        "source": "// Package greeter …"
+      }
+    },
+    "call_graph": [
+      {
+        "src": "can://greeter/greeter/go/pkg/greeter/greeter.go/Greeter/Greet",
+        "dst": "can://greeter/greeter/@external/fmt/Sprintf",
+        "prov": ["go/types"], "weight": 1
+      },
+      …
+    ],
+    "external_symbols": { "can://greeter/greeter/@external/fmt/Sprintf": { "kind": "external", … } },
+    "artifacts": { "go.mod": { "id": "can://greeter/greeter/artifact/go.mod", "format": "gomod", … } }
+  }
+}
+```
+
+Levels 3 and 4 add `cfg`, `cdg`, `ddg` and `summary` to each callable, and `param_in` / `param_out` to the application. The output is described in [`docs/design/specs/`](docs/design/specs/): [`schema-structure.md`](docs/design/specs/schema-structure.md) for the tree, [`go-ids.md`](docs/design/specs/go-ids.md) for ids, and [`l3-l4-dataflow.md`](docs/design/specs/l3-l4-dataflow.md) for levels 3 and 4.
 
 ## Neo4j
 
