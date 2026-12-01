@@ -1,10 +1,10 @@
 {
   "categories": [
-    { "title": "### 🚀 Features", "labels": ["feature"] },
-    { "title": "### 🐛 Fixes", "labels": ["fix"] },
+    { "title": "### 🚀 Features", "labels": ["enhancement"] },
+    { "title": "### 🐛 Fixes", "labels": ["bug"] },
     { "title": "### ♻️ Refactoring", "labels": ["refactor"] },
-    { "title": "### 📝 Documentation", "labels": ["docs"] },
-    { "title": "### 🧪 Tests", "labels": ["test"] },
+    { "title": "### 📝 Documentation", "labels": ["documentation"] },
+    { "title": "### 🧪 Tests", "labels": ["Test"] },
     { "title": "### 🔧 Maintenance", "labels": ["ci", "chore"] },
     { "title": "### 📦 Other", "labels": [] }
   ],
